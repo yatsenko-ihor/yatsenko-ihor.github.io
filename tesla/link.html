@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Телефон — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  .qr { text-align: center; align-self: start; }
+  #qr { background: #fff; border-radius: 12px; padding: 6px; line-height: 0; }
+  #qr svg { width: 100%; height: auto; display: block; }
+  .qr p { color: var(--dim); font-size: 14px; margin: 12px 0 0; line-height: 1.4; }
+  .inbox { min-height: 0; display: flex; flex-direction: column; }
+  #items { overflow-y: auto; flex: 1; -webkit-overflow-scrolling: touch; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .item .txt { font-size: 18px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+  .item .row { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  .item time { color: var(--dim); font-size: 13px; margin-right: auto; }
+  .empty { color: var(--dim); text-align: center; padding: 50px 20px; font-size: 16px; line-height: 1.5; }
+  @media (max-width: 620px) { main { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Телефон</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">З'єднуюсь…</span></span>
+</nav>
+<main>
+  <div class="card qr">
+    <div id="qr"></div>
+    <p>Відскануй камерою телефона. Достатньо одного разу: телефон запам'ятає це авто.</p>
+  </div>
+  <div class="inbox">
+    <div class="cap">Отримано з телефона</div>
+    <div id="items"></div>
+  </div>
+</main>
+
+<script src="trips.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="car-link.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+function p2(n) { return (n < 10 ? '0' : '') + n; }
+
+function render(list) {
+  var box = $('items');
+  box.innerHTML = '';
+  if (!list.length) {
+    var e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = 'Тут з\'являться тексти й посилання, які ти надішлеш із телефона.';
+    box.appendChild(e);
+    return;
+  }
+  list.forEach(function (it) {
+    var d = document.createElement('div'); d.className = 'item';
+    var t = document.createElement('div'); t.className = 'txt'; t.textContent = it.v; d.appendChild(t);
+    var row = document.createElement('div'); row.className = 'row';
+    var tm = document.createElement('time'), dt = new Date(it.id);
+    tm.textContent = p2(dt.getHours()) + ':' + p2(dt.getMinutes());
+    row.appendChild(tm);
+    var v = it.v.trim();
+    if (/^https?:\/\/\S+$/i.test(v)) {
+      var a = document.createElement('a'); a.className = 'btn main'; a.href = v; a.textContent = 'Відкрити';
+      row.appendChild(a);
+    }
+    var c = document.createElement('button'); c.className = 'btn'; c.textContent = 'Копіювати';
+    c.onclick = function () {
+      navigator.clipboard.writeText(it.v).then(function () { c.textContent = 'Скопійовано'; }, function () { c.textContent = 'Не вдалося'; });
+      setTimeout(function () { c.textContent = 'Копіювати'; }, 2000);
+    };
+    row.appendChild(c);
+    var x = document.createElement('button'); x.className = 'btn danger'; x.textContent = '✕';
+    x.setAttribute('aria-label', 'Видалити');
+    x.onclick = function () {
+      var l = CarLink.inbox().filter(function (q) { return q.id !== it.id; });
+      CarLink.saveInbox(l); render(l);
+    };
+    row.appendChild(x);
+    d.appendChild(row);
+    box.appendChild(d);
+  });
+}
+
+var qr = qrcode(0, 'M');
+qr.addData(CarLink.phoneUrl());
+qr.make();
+$('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+$('qr').dataset.url = CarLink.phoneUrl();
+
+CarLink.on('status', function (s) { $('st').className = 'stat ' + s; $('stTxt').textContent = CarLink.label(s); });
+CarLink.on('inbox', render);
+render(CarLink.inbox());
+CarLink.start('link');
+</script>
+</body>
+</html>

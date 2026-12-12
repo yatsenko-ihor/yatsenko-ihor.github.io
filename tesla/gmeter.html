@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G-метр — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  .ball { position: relative; min-height: 0; padding: 0; overflow: hidden; }
+  #cv { width: 100%; height: 100%; display: block; }
+  #hint {
+    position: absolute; left: 20px; right: 20px; top: 50%; transform: translateY(-50%); text-align: center;
+    color: var(--dim); font-size: 16px; line-height: 1.5; background: rgba(24,27,34,.92); padding: 16px; border-radius: 12px;
+  }
+  .side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }
+  .tiles .wide { grid-column: 1 / 3; }
+  .row { display: flex; gap: 8px; }
+  .row .btn { flex: 1; padding: 0 8px; }
+  @media (max-width: 620px) { body { overflow: auto; } main { grid-template-columns: 1fr; height: auto; } .ball { height: 90vw; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>G-метр</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">З'єднуюсь…</span></span>
+</nav>
+<main>
+  <div class="card ball">
+    <canvas id="cv"></canvas>
+    <div id="hint">Поклади телефон рівно, верхом уперед, відкрий на ньому сторінку Тулбокса й увімкни «Датчик руху».<br>Телефон ще не в парі? Тулбокс → Телефон.</div>
+  </div>
+  <div class="side">
+    <div class="tiles">
+      <div class="tile"><span>Поздовжнє</span><b id="lon">–</b></div>
+      <div class="tile"><span>Бокове</span><b id="lat">–</b></div>
+      <div class="tile"><span>Макс. розгін</span><b id="pAcc">–</b></div>
+      <div class="tile"><span>Макс. гальмування</span><b id="pBrk">–</b></div>
+      <div class="tile wide"><span>Макс. бокове</span><b id="pLat">–</b></div>
+    </div>
+    <div class="row">
+      <button class="btn" id="flipY">↕ Перевернути</button>
+      <button class="btn" id="flipX">↔ Перевернути</button>
+    </div>
+    <button class="btn" id="reset">Скинути максимуми</button>
+  </div>
+</main>
+
+<script src="trips.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="car-link.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var G = 9.80665, RANGE = 1.0;            // радіус шкали, g
+var sx = 0, sy = 0, last = 0, trail = [];
+var peak = { acc: 0, brk: 0, lat: 0 };
+var flip = { x: 1, y: 1 };
+try { flip = JSON.parse(localStorage.getItem('tt-gflip')) || flip; } catch (e) {}
+
+function fmt(v) { return v.toFixed(2).replace('.', ','); }
+function val(id, v) { $(id).innerHTML = v + '<small>g</small>'; }
+
+function onMotion(m) {
+  if (typeof m.x !== 'number' || typeof m.y !== 'number') return;
+  var x = m.x / G * flip.x, y = m.y / G * flip.y;
+  sx = sx * 0.7 + x * 0.3; sy = sy * 0.7 + y * 0.3;
+  last = Date.now();
+  if (sy > peak.acc) peak.acc = sy;
+  if (-sy > peak.brk) peak.brk = -sy;
+  if (Math.abs(sx) > peak.lat) peak.lat = Math.abs(sx);
+  trail.push([sx, sy]);
+  if (trail.length > 40) trail.shift();
+}
+
+function draw() {
+  var cv = $('cv'), r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width * d) || cv.height !== Math.round(r.height * d)) {
+    cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  }
+  var g = cv.getContext('2d');
+  g.setTransform(d, 0, 0, d, 0, 0);
+  g.clearRect(0, 0, r.width, r.height);
+  var cx = r.width / 2, cy = r.height / 2, R = Math.min(r.width, r.height) / 2 - 30;
+  g.strokeStyle = '#2a2f3a'; g.lineWidth = 1.5;
+  [0.25, 0.5, 0.75, 1].forEach(function (k) { g.beginPath(); g.arc(cx, cy, R * k, 0, 7); g.stroke(); });
+  g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
+  g.fillStyle = '#8f97aa'; g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('РОЗГІН', cx, cy - R - 14); g.fillText('ГАЛЬМУВАННЯ', cx, cy + R + 14);
+  g.textAlign = 'left'; g.fillText('0,5', cx + 4, cy - R * 0.5 - 8); g.fillText('1,0 g', cx + 4, cy - R - 0 + 12);
+
+  var live = Date.now() - last < 1500;
+  $('hint').hidden = live || last > 0 && Date.now() - last < 10000;
+  function P(x, y) {
+    var m = Math.sqrt(x * x + y * y), k = m > RANGE ? RANGE / m : 1;
+    return [cx + x * k / RANGE * R, cy - y * k / RANGE * R];
+  }
+  if (trail.length > 1) {
+    g.beginPath();
+    trail.forEach(function (q, i) { var a = P(q[0], q[1]); if (i) g.lineTo(a[0], a[1]); else g.moveTo(a[0], a[1]); });
+    g.strokeStyle = 'rgba(61,214,198,.35)'; g.lineWidth = 3; g.lineJoin = 'round'; g.stroke();
+  }
+  var b = P(sx, sy);
+  g.beginPath(); g.arc(b[0], b[1], 14, 0, 7);
+  g.fillStyle = live ? '#3dd6c6' : '#566074'; g.fill();
+
+  if (last) {
+    val('lon', fmt(live ? sy : 0)); val('lat', fmt(live ? sx : 0));
+    val('pAcc', fmt(peak.acc)); val('pBrk', fmt(peak.brk)); val('pLat', fmt(peak.lat));
+  }
+  requestAnimationFrame(draw);
+}
+
+$('reset').onclick = function () { peak = { acc: 0, brk: 0, lat: 0 }; trail = []; };
+function saveFlip() { try { localStorage.setItem('tt-gflip', JSON.stringify(flip)); } catch (e) {} }
+$('flipX').onclick = function () { flip.x = -flip.x; saveFlip(); $('reset').onclick(); };
+$('flipY').onclick = function () { flip.y = -flip.y; saveFlip(); $('reset').onclick(); };
+
+CarLink.on('status', function (s) { $('st').className = 'stat ' + s; $('stTxt').textContent = CarLink.label(s); });
+CarLink.on('motion', onMotion);
+CarLink.start('gmeter');
+if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(function () {});
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

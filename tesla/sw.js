@@ -1,6 +1,7 @@
 // Tesla Toolbox: спершу мережа (щоб оновлення приходили одразу), без мережі — кеш.
-var CACHE = 'tesla-toolbox-v1';
-var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg'];
+var CACHE = 'tesla-toolbox-v2';
+var SHELL = ['./', 'index.html', 'drive.html', 'link.html', 'gmeter.html', 'phone.html', 'common.css', 'trips.js', 'car-link.js',
+  'vendor/peerjs.min.js', 'vendor/qrcode.js', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));

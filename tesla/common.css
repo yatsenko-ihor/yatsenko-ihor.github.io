@@ -1,0 +1,44 @@
+:root {
+  --bg: #0f1115; --card: #181b22; --line: #2a2f3a; --text: #eef0f5; --dim: #8f97aa;
+  --accent: #3dd6c6; --rec: #ef5a6f; --ok: #2fbf8f; --warn: #e0a83a;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+button, a, textarea, input { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+
+nav.top {
+  height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+nav.top h1 { font-size: 19px; margin: 0 auto 0 6px; }
+.home {
+  height: 44px; padding: 0 16px; border-radius: 10px; background: #232834; text-decoration: none;
+  font-size: 17px; font-weight: 600; display: inline-flex; align-items: center;
+}
+.stat { display: inline-flex; align-items: center; gap: 8px; color: var(--dim); font-size: 15px; }
+.stat i { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); flex: none; }
+.stat.on i { background: var(--ok); }
+.stat.wait i, .stat.connecting i { background: var(--warn); }
+.stat.err i, .stat.off i { background: var(--rec); }
+
+.btn {
+  min-height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: #232834;
+  font-size: 16px; font-weight: 600; cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.btn.main { background: var(--accent); color: #04211f; border-color: var(--accent); }
+.btn.danger { color: var(--rec); }
+.btn.on { background: var(--rec); color: #fff; border-color: var(--rec); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.cap { color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin: 0 4px 8px; }
+.tile {
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px;
+  display: flex; flex-direction: column; justify-content: center; min-height: 0;
+}
+.tile b { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.tile b small { font-size: 15px; font-weight: 500; color: var(--dim); margin-left: 4px; }
+.tile span { color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
