@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Скоро приїдемо — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { -webkit-user-select: none; user-select: none; }
+  main { padding: 14px; height: calc(100% - 60px); }
+  /* ---------- вибір цілі ---------- */
+  #setup { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; height: 100%; }
+  #setup .col { min-height: 0; overflow-y: auto; }
+  .opt { width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; min-height: 60px; cursor: pointer; }
+  .opt b { display: block; font-size: 17px; }
+  .opt small { color: var(--dim); font-size: 14px; }
+  label { display: block; color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin: 12px 2px 6px; }
+  label:first-child { margin-top: 0; }
+  input[type=text] { width: 100%; height: 48px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font-size: 16px; }
+  #mNote { color: var(--warn); font-size: 14px; min-height: 20px; margin-top: 8px; }
+  /* ---------- дорога ---------- */
+  #trip { height: 100%; display: flex; flex-direction: column; gap: 12px; }
+  .headline { text-align: center; }
+  #dest { font-size: 22px; font-weight: 600; color: var(--dim); }
+  #left { font-size: min(21vh, 15vw); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  #eta { font-size: 26px; font-weight: 600; color: var(--accent); min-height: 34px; }
+  .road { flex: 1; min-height: 110px; position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+  .lane { position: absolute; left: 6%; right: 6%; top: 62%; height: 14px; border-radius: 7px; background: #2a2f3a; }
+  #done { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: linear-gradient(90deg, #2fbf8f, #3dd6c6); width: 0; transition: width 1s linear; }
+  #car { position: absolute; top: 62%; width: 84px; height: 46px; margin: -44px 0 0 -42px; transition: left 1s linear; }
+  .flag { position: absolute; right: 6%; top: 62%; width: 50px; height: 60px; margin: -60px -25px 0 0; }
+  .tick { position: absolute; top: calc(62% + 22px); width: 2px; height: 10px; background: #566074; }
+  #pct { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 18px; font-weight: 600; color: var(--dim); }
+  #cheer { font-size: 22px; font-weight: 700; text-align: center; min-height: 30px; color: var(--warn); }
+  #fx { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+  .foot { display: flex; gap: 10px; }
+  .foot .btn { flex: 1; }
+  @media (max-width: 620px) { main { height: auto; } #setup { grid-template-columns: 1fr; height: auto; } #trip { min-height: 80vh; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Скоро приїдемо</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div id="setup" hidden>
+    <div class="col">
+      <div class="cap">Куди їдемо</div>
+      <div id="opts"></div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <label for="mName">Своя ціль: назва</label>
+        <input type="text" id="mName" placeholder="напр. Бабуся" autocomplete="off">
+        <label for="mCoords">Координати або посилання Google Maps</label>
+        <input type="text" id="mCoords" placeholder="50.11092, 8.68213" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="btn main" id="mGo" style="width:100%;margin-top:14px">Поїхали</button>
+        <div id="mNote"></div>
+        <p class="note">Найпростіше: у Google Maps на телефоні скопіюй посилання на місце, надішли його через «Телефон», і воно з'явиться ліворуч.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="trip" hidden>
+    <div class="headline">
+      <div id="dest"></div>
+      <div id="left">–</div>
+      <div id="eta"></div>
+    </div>
+    <div class="road">
+      <div class="lane"><div id="done"></div></div>
+      <svg class="flag" viewBox="0 0 50 60"><path d="M10 58V6" stroke="#eef0f5" stroke-width="4" stroke-linecap="round"/><path d="M12 8h30l-8 10 8 10H12z" fill="#ef5a6f"/></svg>
+      <svg id="car" viewBox="0 0 84 46"><path d="M6 30c0-6 4-9 10-10l8-11c2-3 5-4 9-4h20c5 0 8 2 11 6l7 10c5 1 9 4 9 9v4c0 2-2 4-4 4H10c-2 0-4-2-4-4z" fill="#3dd6c6"/><path d="M27 11l-7 9h18V9h-6c-2 0-4 1-5 2zM42 9v11h22l-6-8c-1-2-3-3-6-3z" fill="#0f1115" opacity=".75"/><circle cx="22" cy="38" r="7" fill="#0f1115" stroke="#eef0f5" stroke-width="3"/><circle cx="62" cy="38" r="7" fill="#0f1115" stroke="#eef0f5" stroke-width="3"/></svg>
+      <div id="pct"></div>
+    </div>
+    <div id="cheer"></div>
+    <div class="foot">
+      <button class="btn" id="change">Змінити ціль</button>
+    </div>
+  </div>
+</main>
+<canvas id="fx"></canvas>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var ROAD = 1.3;                    // дорога довша за пряму приблизно на третину
+var goal = null, speeds = [], party = false;
+try { goal = JSON.parse(localStorage.getItem('tt-arrive')); } catch (e) {}
+
+// координати з тексту: «50.11, 8.68», посилання Google Maps з @lat,lon, q=lat,lon або !3dlat!4dlon
+function parseCoords(s) {
+  var m = /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/.exec(s) || /(-?\d{1,2}\.\d{3,})\s*(?:,|%2C)\s*(-?\d{1,3}\.\d{3,})/i.exec(s);
+  if (!m) return null;
+  var lat = +m[1], lon = +m[2];
+  return (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) ? { lat: lat, lon: lon } : null;
+}
+function start(name, lat, lon) {
+  var f = Geo.last();
+  if (!f) { $('mNote').textContent = 'Немає позиції GPS. Зачекай на сигнал.'; return; }
+  var d = Geo.hav(f.lat, f.lon, lat, lon);
+  goal = { name: name, lat: lat, lon: lon, d0: Math.max(d, 300), t0: Date.now() };
+  try { localStorage.setItem('tt-arrive', JSON.stringify(goal)); } catch (e) {}
+  party = false; speeds = [];
+  paint();
+}
+function renderOpts() {
+  var box = $('opts'), f = Geo.last(), list = [];
+  Zones.list().forEach(function (z) { list.push({ name: z.name, lat: z.lat, lon: z.lon, from: 'геозона' }); });
+  var inbox = [];
+  try { inbox = JSON.parse(localStorage.getItem('tt-inbox')) || []; } catch (e) {}
+  inbox.slice(0, 8).forEach(function (it) {
+    var c = parseCoords(it.v);
+    if (c) list.push({ name: 'З телефона', lat: c.lat, lon: c.lon, from: c.lat.toFixed(4) + ', ' + c.lon.toFixed(4) });
+  });
+  box.innerHTML = '';
+  if (!list.length) {
+    var e = document.createElement('div'); e.className = 'msg';
+    e.textContent = 'Тут з\'являться твої геозони й місця, надіслані з телефона. Або введи ціль праворуч.';
+    box.appendChild(e); return;
+  }
+  list.forEach(function (o) {
+    var b = document.createElement('button'); b.className = 'opt';
+    var n = document.createElement('b'); n.textContent = o.name;
+    var s = document.createElement('small'); s.textContent = o.from + (f ? ' · ' + Geo.fmtDist(Geo.hav(f.lat, f.lon, o.lat, o.lon)) + ' по прямій' : '');
+    b.appendChild(n); b.appendChild(s);
+    b.onclick = function () { start(o.name, o.lat, o.lon); };
+    box.appendChild(b);
+  });
+}
+function plural(n, one, few, many) {
+  var a = n % 10, b = n % 100;
+  return n + ' ' + (a === 1 && b !== 11 ? one : (a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many));
+}
+function paint() {
+  var f = Geo.last();
+  $('setup').hidden = !!goal; $('trip').hidden = !goal;
+  if (f) { $('st').className = 'stat on'; $('stTxt').textContent = 'GPS ±' + Math.round(f.acc) + ' м'; }
+  if (!goal) { if (!document.activeElement || document.activeElement.tagName !== 'INPUT') renderOpts(); return; }
+  $('dest').textContent = 'До місця «' + goal.name + '»';
+  if (!f) return;
+  var d = Geo.hav(f.lat, f.lon, goal.lat, goal.lon), road = d * ROAD;
+  var p = Math.max(0, Math.min(1, 1 - d / goal.d0)), arrived = d < 250;
+  if (arrived) p = 1;
+  $('left').textContent = arrived ? 'Приїхали!' : (road < 950 ? Math.round(road / 50) * 50 + ' м' : (road / 1000).toFixed(road < 9950 ? 1 : 0).replace('.', ',') + ' км');
+  var avg = speeds.length ? speeds.reduce(function (a, b) { return a + b; }, 0) / speeds.length : 0;
+  var eta = '';
+  if (arrived) eta = '';
+  else if (avg * 3.6 < 8) eta = 'стоїмо';
+  else {
+    var min = Math.max(1, Math.round(road / Math.max(avg, 7) / 60));
+    eta = 'ще приблизно ' + (min < 90 ? plural(min, 'хвилина', 'хвилини', 'хвилин') : plural(Math.round(min / 60), 'година', 'години', 'годин'));
+  }
+  $('eta').textContent = eta;
+  $('done').style.width = (p * 100) + '%';
+  $('car').style.left = (6 + p * 88) + '%';
+  $('pct').textContent = arrived ? '' : 'Позаду ' + Math.round(p * 100) + '% дороги';
+  $('cheer').textContent = arrived ? 'Ура, ми на місці!' : p >= 0.9 ? 'Майже на місці!' : p >= 0.75 ? 'Лишилась остання чверть!' : p >= 0.5 ? 'Половина дороги позаду!' : p >= 0.25 ? 'Перша чверть уже позаду' : '';
+  if (arrived && !party) { party = true; confetti(); }
+}
+
+/* ---------- конфеті на фініші ---------- */
+function confetti() {
+  var cv = $('fx'), g = cv.getContext('2d'), W = cv.width = innerWidth, H = cv.height = innerHeight, t0 = Date.now(), P = [];
+  var COL = ['#3dd6c6', '#ef5a6f', '#e0a83a', '#2fbf8f', '#6db7ff', '#eef0f5'];
+  for (var i = 0; i < 140; i++) P.push({ x: Math.random() * W, y: -Math.random() * H, v: 2 + Math.random() * 4, w: 6 + Math.random() * 8, a: Math.random() * 6, c: COL[i % COL.length], s: (Math.random() - 0.5) * 2 });
+  (function frame() {
+    g.clearRect(0, 0, W, H);
+    if (Date.now() - t0 > 7000) return;
+    P.forEach(function (q) {
+      q.y += q.v; q.x += q.s; q.a += 0.1;
+      g.save(); g.translate(q.x, q.y); g.rotate(q.a); g.fillStyle = q.c; g.fillRect(-q.w / 2, -q.w / 4, q.w, q.w / 2); g.restore();
+    });
+    requestAnimationFrame(frame);
+  })();
+}
+
+$('mGo').onclick = function () {
+  var c = parseCoords($('mCoords').value), name = $('mName').value.trim() || 'Ціль';
+  if (!c) { $('mNote').textContent = 'Не бачу координат. Потрібно щось на зразок 50.11092, 8.68213 або повне посилання Google Maps (короткі maps.app.goo.gl не підходять).'; return; }
+  $('mNote').textContent = '';
+  start(name.slice(0, 40), c.lat, c.lon);
+};
+var armed = 0;
+$('change').onclick = function () {
+  if (Date.now() - armed > 4000) { armed = Date.now(); this.textContent = 'Точно змінити?'; var b = this; setTimeout(function () { b.textContent = 'Змінити ціль'; }, 4000); return; }
+  goal = null; try { localStorage.removeItem('tt-arrive'); } catch (e) {}
+  this.textContent = 'Змінити ціль'; paint();
+};
+Geo.on(function (f) { speeds.push(f.spd); if (speeds.length > 240) speeds.shift(); });
+Geo.onError(function (msg) { $('st').className = 'stat err'; $('stTxt').textContent = msg; });
+Geo.start();
+paint();
+setInterval(paint, 1000);
+if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(function () {});
+</script>
+</body>
+</html>

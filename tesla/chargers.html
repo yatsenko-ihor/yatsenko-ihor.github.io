@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Зарядки поруч — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: flex; flex-direction: column; padding: 14px; height: calc(100% - 60px); }
+  .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .bar .seg { width: 330px; flex: none; }
+  .bar .btn { min-height: 44px; }
+  #src { color: var(--dim); font-size: 13px; margin-left: auto; text-align: right; }
+  #list { overflow-y: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; min-height: 64px; }
+  .row .arrow { width: 32px; flex: none; text-align: center; font-size: 24px; color: var(--accent); }
+  .row .txt { flex: 1; min-width: 0; }
+  .row b { display: block; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row small { color: var(--dim); font-size: 14px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .kw { font-size: 13px; font-weight: 700; color: #04211f; background: var(--accent); border-radius: 8px; padding: 3px 8px; flex: none; }
+  .row .d { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; flex: none; width: 76px; text-align: right; }
+  .row .btn { min-height: 44px; padding: 0 12px; font-size: 14px; flex: none; }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Зарядки поруч</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="bar">
+    <div class="seg">
+      <button class="btn sel" data-f="all">Усі</button>
+      <button class="btn" data-f="fast">Лише швидкі</button>
+    </div>
+    <div id="src">Дані © учасники OpenStreetMap. Наявність і ціни тут не видно.</div>
+  </div>
+  <div id="list"><div class="msg">Чекаю на GPS…</div></div>
+</main>
+
+<script src="trips.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+var RADIUS = 7000, REFETCH = 2500;
+var items = null, fetchAt = null, loading = false, failAt = 0, ep = 0, filter = 'all';
+
+function parse(el) {
+  var t = el.tags || {}, lat = el.lat != null ? el.lat : el.center && el.center.lat, lon = el.lon != null ? el.lon : el.center && el.center.lon;
+  if (lat == null) return null;
+  var kw = 0, socks = [];
+  Object.keys(t).forEach(function (k) {
+    var m = /^socket:([a-z0-9_]+)(:output)?$/.exec(k);
+    if (!m) return;
+    if (m[2]) {
+      var n = parseFloat(String(t[k]).replace(',', '.'));
+      if (!isNaN(n)) { if (/\bW\b/.test(t[k]) && !/kW/i.test(t[k])) n /= 1000; if (n > kw) kw = n; }
+    } else if (t[k] !== 'no') {
+      var name = { type2_combo: 'CCS', type2: 'Type 2', type2_cable: 'Type 2', chademo: 'CHAdeMO', tesla_supercharger: 'Tesla', tesla_destination: 'Tesla Dest.', schuko: 'Schuko' }[m[1]];
+      if (name) socks.push(name + (/^\d+$/.test(t[k]) && +t[k] > 1 ? ' ×' + t[k] : ''));
+    }
+  });
+  var fast = kw >= 50 || !!t['socket:type2_combo'] || !!t['socket:tesla_supercharger'] || !!t['socket:chademo'];
+  var title = t.name || t.operator || t.brand || t.network || 'Зарядна станція';
+  var sub = [];
+  if (t.operator && t.operator !== title) sub.push(t.operator);
+  if (socks.length) sub.push(socks.join(', '));
+  if (t.capacity) sub.push('місць: ' + t.capacity);
+  if (t.fee === 'no') sub.push('безкоштовно');
+  if (t.access && t.access !== 'yes' && t.access !== 'public') sub.push('доступ: ' + t.access);
+  return { id: el.type + el.id, title: title, lat: lat, lon: lon, kw: Math.round(kw), fast: fast, sub: sub.join(' · ') };
+}
+function load(f) {
+  loading = true;
+  var at = { lat: f.lat, lon: f.lon };
+  var q = '[out:json][timeout:20];nwr(around:' + RADIUS + ',' + f.lat.toFixed(5) + ',' + f.lon.toFixed(5) + ')[amenity=charging_station];out center tags 120;';
+  fetch(ENDPOINTS[ep], { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (j) { items = (j.elements || []).map(parse).filter(Boolean); fetchAt = at; loading = false; failAt = 0; render(); })
+    .catch(function () { loading = false; failAt = Date.now(); ep = (ep + 1) % ENDPOINTS.length; render(); });
+}
+function note(text) { var m = document.createElement('div'); m.className = 'msg'; m.textContent = text; $('list').innerHTML = ''; $('list').appendChild(m); }
+function render() {
+  var f = Geo.last();
+  if (!f) return;
+  if (!items) { note(failAt ? 'Не вдалося отримати дані карти. Пробую ще раз…' : 'Шукаю зарядки поруч…'); return; }
+  var list = items.filter(function (i) { return filter === 'all' || i.fast; });
+  list.forEach(function (i) { i.d = Geo.hav(f.lat, f.lon, i.lat, i.lon); i.b = Geo.bearing(f.lat, f.lon, i.lat, i.lon); });
+  list.sort(function (a, b) { return a.d - b.d; });
+  if (!list.length) { note(filter === 'fast' ? 'У радіусі 7 км швидких зарядок на карті немає.' : 'У радіусі 7 км зарядок на карті немає.'); return; }
+  var moving = f.hdg != null && f.spd > 1.5, box = $('list'), label = NavSend.label();
+  box.innerHTML = '';
+  list.slice(0, 30).forEach(function (i) {
+    var r = document.createElement('div'); r.className = 'row';
+    var a = document.createElement('span'); a.className = 'arrow'; a.textContent = '↑';
+    a.style.transform = 'rotate(' + Math.round(moving ? i.b - f.hdg : i.b) + 'deg)'; a.style.display = 'inline-block';
+    var t = document.createElement('div'); t.className = 'txt';
+    var n = document.createElement('b'); n.textContent = i.title;
+    var s = document.createElement('small'); s.textContent = i.sub || 'подробиць на карті немає';
+    t.appendChild(n); t.appendChild(s);
+    r.appendChild(a); r.appendChild(t);
+    if (i.kw) { var k = document.createElement('span'); k.className = 'kw'; k.textContent = i.kw + ' кВт'; r.appendChild(k); }
+    var d = document.createElement('span'); d.className = 'd'; d.textContent = Geo.fmtDist(i.d); r.appendChild(d);
+    var b = document.createElement('button'); b.className = 'btn'; b.textContent = label;
+    b.onclick = function () { NavSend.go({ title: i.title, lat: i.lat, lon: i.lon }); };
+    r.appendChild(b);
+    box.appendChild(r);
+  });
+}
+function tick() {
+  var f = Geo.last();
+  if (!f) return;
+  $('st').className = 'stat ' + (items ? 'on' : (failAt ? 'err' : 'connecting'));
+  $('stTxt').textContent = items ? 'Знайдено: ' + items.length : (failAt ? 'Немає даних карти' : 'Завантажую…');
+  if (!loading && Date.now() - failAt > 15000 && (!fetchAt || Geo.hav(fetchAt.lat, fetchAt.lon, f.lat, f.lon) > REFETCH)) load(f);
+  if (!document.getElementById('navPop')) render();
+}
+Array.prototype.forEach.call(document.querySelectorAll('[data-f]'), function (b) {
+  b.onclick = function () {
+    filter = b.dataset.f;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-f]'), function (x) { x.classList.toggle('sel', x === b); });
+    render();
+  };
+});
+Geo.onError(function (msg) { if (!Geo.last()) note(msg); });
+Geo.start();
+CarLink.start('chargers');
+setInterval(tick, 3000);
+var first = true; Geo.on(function () { if (first) { first = false; tick(); } });
+</script>
+</body>
+</html>

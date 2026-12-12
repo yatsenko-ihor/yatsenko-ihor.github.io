@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Хрестики-нулики — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: grid; grid-template-columns: auto 1fr; gap: 16px; padding: 14px; height: calc(100% - 60px); }
+  #board { height: 100%; aspect-ratio: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .cell { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14%; cursor: pointer; display: flex; }
+  .cell svg { width: 100%; height: 100%; fill: none; stroke-width: 12; stroke-linecap: round; }
+  .cell.x svg { stroke: var(--accent); }
+  .cell.o svg { stroke: var(--warn); }
+  .cell.win { background: #20303a; border-color: var(--accent); }
+  .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  #turn { font-size: 24px; font-weight: 700; min-height: 64px; line-height: 1.25; }
+  .score { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .score .tile { align-items: center; text-align: center; padding: 10px 6px; }
+  .score .tile b { font-size: 30px; }
+  .grow { flex: 1; }
+  #again { min-height: 64px; font-size: 19px; }
+  @media (max-width: 620px) { body { overflow: auto; } main { grid-template-columns: 1fr; height: auto; } #board { height: auto; width: 100%; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Хрестики-нулики</h1>
+</nav>
+<main>
+  <div id="board"></div>
+  <div class="side">
+    <div id="turn"></div>
+    <div class="score">
+      <div class="tile"><span>Хрестики</span><b id="sx">0</b></div>
+      <div class="tile"><span>Нічиї</span><b id="sd">0</b></div>
+      <div class="tile"><span>Нулики</span><b id="so">0</b></div>
+    </div>
+    <div class="cap" style="margin:6px 4px -4px">Хто грає</div>
+    <div class="seg">
+      <button class="btn sel" data-m="two">Удвох</button>
+      <button class="btn" data-m="easy">З авто: легко</button>
+      <button class="btn" data-m="hard">З авто: складно</button>
+    </div>
+    <div class="grow"></div>
+    <button class="btn main" id="again">Нова гра</button>
+    <button class="btn" id="zero">Обнулити рахунок</button>
+  </div>
+</main>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+var X = '<svg viewBox="0 0 100 100"><path d="M18 18l64 64M82 18L18 82"/></svg>';
+var O = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="34"/></svg>';
+var cells = [], turn = 'x', first = 'x', over = false, mode = 'two', busy = false;
+var score = { x: 0, o: 0, d: 0 };
+try { mode = localStorage.getItem('tt-ttt-mode') || 'two'; } catch (e) {}
+
+function winner(b) {
+  for (var i = 0; i < LINES.length; i++) { var l = LINES[i]; if (b[l[0]] && b[l[0]] === b[l[1]] && b[l[0]] === b[l[2]]) return { who: b[l[0]], line: l }; }
+  return b.every(Boolean) ? { who: 'd', line: [] } : null;
+}
+// повний перебір: для «складно» авто не програє
+function minimax(b, me, cur) {
+  var w = winner(b);
+  if (w) return { s: w.who === 'd' ? 0 : (w.who === me ? 1 : -1) };
+  var best = null;
+  for (var i = 0; i < 9; i++) {
+    if (b[i]) continue;
+    b[i] = cur;
+    var r = minimax(b, me, cur === 'x' ? 'o' : 'x').s;
+    b[i] = '';
+    if (!best || (cur === me ? r > best.s : r < best.s)) best = { s: r, i: i };
+  }
+  return best;
+}
+function carMove() {
+  var free = [];
+  cells.forEach(function (c, i) { if (!c) free.push(i); });
+  if (!free.length) return;
+  var pick;
+  if (mode === 'hard' || Math.random() < 0.35) pick = minimax(cells.slice(), 'o', 'o').i;
+  else pick = free[Math.floor(Math.random() * free.length)];
+  place(pick);
+}
+function place(i) {
+  if (over || cells[i]) return;
+  cells[i] = turn;
+  var w = winner(cells);
+  if (w) { over = true; score[w.who]++; paint(w); return; }
+  turn = turn === 'x' ? 'o' : 'x';
+  paint();
+  if (mode !== 'two' && turn === 'o') { busy = true; setTimeout(function () { busy = false; carMove(); }, 550); }
+}
+function paint(w) {
+  var b = $('board');
+  b.innerHTML = '';
+  cells.forEach(function (c, i) {
+    var d = document.createElement('button');
+    d.className = 'cell' + (c ? ' ' + c : '') + (w && w.line.indexOf(i) >= 0 ? ' win' : '');
+    d.setAttribute('aria-label', 'Клітинка ' + (i + 1) + (c ? ': ' + (c === 'x' ? 'хрестик' : 'нулик') : ''));
+    d.innerHTML = c === 'x' ? X : (c === 'o' ? O : '');
+    d.onclick = function () { if (!busy && !(mode !== 'two' && turn === 'o')) place(i); };
+    b.appendChild(d);
+  });
+  var t = $('turn'), car = mode !== 'two';
+  if (w) t.textContent = w.who === 'd' ? 'Нічия!' : (w.who === 'x' ? (car ? 'Ти переміг!' : 'Перемогли хрестики!') : (car ? 'Перемогло авто' : 'Перемогли нулики!'));
+  else t.textContent = turn === 'x' ? (car ? 'Твій хід (хрестики)' : 'Ходять хрестики') : (car ? 'Авто думає…' : 'Ходять нулики');
+  $('sx').textContent = score.x; $('so').textContent = score.o; $('sd').textContent = score.d;
+}
+function newGame(keepFirst) {
+  cells = ['', '', '', '', '', '', '', '', '']; over = false; busy = false;
+  if (!keepFirst) first = first === 'x' ? 'o' : 'x';       // починають по черзі
+  turn = first;
+  paint();
+  if (mode !== 'two' && turn === 'o') { busy = true; setTimeout(function () { busy = false; carMove(); }, 550); }
+}
+$('again').onclick = function () { newGame(false); };
+$('zero').onclick = function () { score = { x: 0, o: 0, d: 0 }; paint(over ? winner(cells) : null); };
+Array.prototype.forEach.call(document.querySelectorAll('[data-m]'), function (b) {
+  b.classList.toggle('sel', b.dataset.m === mode);
+  b.onclick = function () {
+    mode = b.dataset.m;
+    try { localStorage.setItem('tt-ttt-mode', mode); } catch (e) {}
+    Array.prototype.forEach.call(document.querySelectorAll('[data-m]'), function (x) { x.classList.toggle('sel', x === b); });
+    first = 'x'; newGame(true);
+  };
+});
+newGame(true);
+</script>
+</body>
+</html>

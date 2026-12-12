@@ -43,3 +43,9 @@ nav.top h1 { font-size: 19px; margin: 0 auto 0 6px; }
 .tile b { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .tile b small { font-size: 15px; font-weight: 500; color: var(--dim); margin-left: 4px; }
 .tile span { color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
+
+.btn.sel { background: var(--accent); color: #04211f; border-color: var(--accent); }
+.seg { display: flex; gap: 8px; }
+.seg .btn { flex: 1; padding: 0 8px; }
+.note { color: var(--dim); font-size: 14px; line-height: 1.45; }
+.msg { color: var(--dim); text-align: center; padding: 50px 20px; font-size: 17px; line-height: 1.5; }

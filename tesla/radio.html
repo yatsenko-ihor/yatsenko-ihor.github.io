@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Радіо — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: flex; flex-direction: column; padding: 14px; gap: 10px; height: calc(100% - 60px); }
+  .seg .btn { min-height: 46px; }
+  #searchRow { display: flex; gap: 8px; }
+  #q { flex: 1; min-width: 0; height: 48px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; font-size: 17px; }
+  #list { overflow-y: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+  .stn { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px; min-height: 60px; }
+  .stn.cur { border-color: var(--accent); }
+  .stn .play { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 10px 14px; cursor: pointer; }
+  .stn b { display: block; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stn small { color: var(--dim); font-size: 13px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stn .fav { width: 56px; height: 56px; flex: none; background: none; border: 0; font-size: 26px; color: var(--dim); cursor: pointer; }
+  .stn .fav.on { color: var(--warn); }
+  #player { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+  #player .info { flex: 1; min-width: 0; }
+  #pName { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pState { color: var(--dim); font-size: 14px; }
+  #pState.err { color: var(--warn); }
+  #pBtn { min-width: 130px; min-height: 56px; font-size: 18px; }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Радіо</h1>
+</nav>
+<main>
+  <div class="seg">
+    <button class="btn sel" data-t="fav">★ Улюблені</button>
+    <button class="btn" data-t="UA">Україна</button>
+    <button class="btn" data-t="DE">Німеччина</button>
+    <button class="btn" data-t="search">Пошук</button>
+  </div>
+  <div id="searchRow" hidden>
+    <input type="text" id="q" placeholder="Назва станції" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="btn main" id="go">Знайти</button>
+  </div>
+  <div id="list"></div>
+  <div class="card" id="player">
+    <div class="info"><div id="pName">Нічого не грає</div><div id="pState">Обери станцію зі списку</div></div>
+    <button class="btn main" id="pBtn" disabled>▶ Грати</button>
+  </div>
+</main>
+<audio id="au" preload="none"></audio>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+// Каталог станцій: відкритий проєкт Radio Browser, кілька дзеркал
+var HOSTS = ['de1.api.radio-browser.info', 'de2.api.radio-browser.info', 'fi1.api.radio-browser.info', 'nl1.api.radio-browser.info'];
+var host = 0, tab = 'fav', cache = {}, cur = null, wantPlay = false;
+var favs = [];
+try { favs = JSON.parse(localStorage.getItem('tt-radio-fav')) || []; } catch (e) {}
+try { cur = JSON.parse(localStorage.getItem('tt-radio-last')); } catch (e) {}
+var au = $('au');
+
+function api(path, tries) {
+  tries = tries || 0;
+  return fetch('https://' + HOSTS[host] + path).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .catch(function (e) { if (tries >= HOSTS.length - 1) throw e; host = (host + 1) % HOSTS.length; return api(path, tries + 1); });
+}
+function clean(list) {
+  var seen = {};
+  // лише https-потоки (http заблокує браузер) і не HLS (Chromium його не грає)
+  return list.filter(function (s) {
+    var u = s.url_resolved || s.url || '';
+    if (!/^https:\/\//i.test(u) || s.hls === 1 || /\.m3u8(\?|$)/i.test(u) || seen[s.stationuuid]) return false;
+    seen[s.stationuuid] = 1; return true;
+  }).map(function (s) {
+    return { id: s.stationuuid, name: String(s.name || '').trim().slice(0, 80) || 'Без назви', url: s.url_resolved || s.url,
+      sub: [s.country, (s.tags || '').split(',').slice(0, 3).join(', '), s.bitrate ? s.bitrate + ' кбіт/с' : ''].filter(Boolean).join(' · ') };
+  });
+}
+function note(text) { var m = document.createElement('div'); m.className = 'msg'; m.textContent = text; $('list').innerHTML = ''; $('list').appendChild(m); }
+function isFav(id) { return favs.some(function (f) { return f.id === id; }); }
+function render(list) {
+  var box = $('list');
+  box.innerHTML = '';
+  list.forEach(function (s) {
+    var r = document.createElement('div'); r.className = 'stn' + (cur && cur.id === s.id ? ' cur' : '');
+    var p = document.createElement('button'); p.className = 'play';
+    var n = document.createElement('b'); n.textContent = s.name;
+    var sm = document.createElement('small'); sm.textContent = s.sub;
+    p.appendChild(n); p.appendChild(sm);
+    p.onclick = function () { play(s); };
+    var f = document.createElement('button'); f.className = 'fav' + (isFav(s.id) ? ' on' : ''); f.textContent = isFav(s.id) ? '★' : '☆';
+    f.setAttribute('aria-label', 'Улюблена');
+    f.onclick = function () {
+      if (isFav(s.id)) favs = favs.filter(function (x) { return x.id !== s.id; }); else favs.unshift(s);
+      try { localStorage.setItem('tt-radio-fav', JSON.stringify(favs.slice(0, 60))); } catch (e) {}
+      show();
+    };
+    r.appendChild(p); r.appendChild(f);
+    box.appendChild(r);
+  });
+}
+function show() {
+  $('searchRow').hidden = tab !== 'search';
+  if (tab === 'fav') { if (favs.length) render(favs); else note('Улюблених ще немає. Відкрий «Україна», «Німеччина» або «Пошук» і натисни ☆ біля станції.'); return; }
+  if (tab === 'search' && !cache.search) { note('Введи назву станції й натисни «Знайти».'); return; }
+  if (cache[tab]) { if (cache[tab].length) render(cache[tab]); else note('Нічого не знайдено.'); return; }
+  note('Завантажую список…');
+  var want = tab;
+  api('/json/stations/bycountrycodeexact/' + tab + '?limit=80&order=clickcount&reverse=true&hidebroken=true').then(function (j) {
+    cache[want] = clean(j); if (tab === want) show();
+  }).catch(function () { if (tab === want) note('Каталог станцій недоступний. Улюблені грають і без нього.'); });
+}
+function search() {
+  var q = $('q').value.trim();
+  if (q.length < 2) return;
+  note('Шукаю…');
+  api('/json/stations/search?name=' + encodeURIComponent(q) + '&limit=60&order=clickcount&reverse=true&hidebroken=true').then(function (j) {
+    cache.search = clean(j); if (tab === 'search') show();
+  }).catch(function () { note('Каталог станцій недоступний.'); });
+}
+
+/* ---------- плеєр ---------- */
+function state(text, err) { $('pState').textContent = text; $('pState').className = err ? 'err' : ''; }
+function paintPlayer() {
+  $('pName').textContent = cur ? cur.name : 'Нічого не грає';
+  $('pBtn').disabled = !cur;
+  $('pBtn').textContent = wantPlay ? '■ Стоп' : '▶ Грати';
+  $('pBtn').className = 'btn ' + (wantPlay ? 'on' : 'main');
+}
+function play(s) {
+  cur = s; wantPlay = true;
+  try { localStorage.setItem('tt-radio-last', JSON.stringify(s)); } catch (e) {}
+  state('З\'єднуюсь…');
+  au.src = s.url;
+  var p = au.play();
+  if (p && p.catch) p.catch(function (e) { if (wantPlay && e.name !== 'AbortError') { wantPlay = false; state('Не вдалося запустити: ' + e.name, true); paintPlayer(); } });
+  if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: s.name, artist: 'Tesla Toolbox · Радіо' });
+  paintPlayer(); show();
+}
+function stop() { wantPlay = false; au.pause(); au.removeAttribute('src'); au.load(); state('Зупинено'); paintPlayer(); }
+au.addEventListener('playing', function () { state('Грає'); });
+au.addEventListener('waiting', function () { if (wantPlay) state('Буферизація…'); });
+au.addEventListener('stalled', function () { if (wantPlay) state('Потік завис, чекаю…'); });
+au.addEventListener('ended', function () { if (wantPlay) { wantPlay = false; state('Потік завершився.', true); paintPlayer(); } });
+au.addEventListener('error', function () { if (wantPlay) { wantPlay = false; state('Станція не відповідає. Спробуй іншу.', true); paintPlayer(); } });
+$('pBtn').onclick = function () { if (wantPlay) stop(); else if (cur) play(cur); };
+
+Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (b) {
+  b.onclick = function () {
+    tab = b.dataset.t;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (x) { x.classList.toggle('sel', x === b); });
+    show();
+  };
+});
+$('go').onclick = search;
+$('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') { search(); this.blur(); } });
+if (cur) state('Остання станція. Натисни «Грати».');
+paintPlayer(); show();
+</script>
+</body>
+</html>

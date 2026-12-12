@@ -1,7 +1,8 @@
 // Tesla Toolbox: спершу мережа (щоб оновлення приходили одразу), без мережі — кеш.
-var CACHE = 'tesla-toolbox-v9';
+var CACHE = 'tesla-toolbox-v10';
 var SHELL = ['./', 'index.html', 'drive.html', 'link.html', 'gmeter.html', 'phone.html', 'guide.html', 'limit.html', 'zones.html', 'share.html', 'where.html', 'viz.html',
-  'common.css', 'trips.js', 'car-link.js', 'geo.js', 'zones.js', 'share.js', 'diag.js', 'ice.js',
+  'common.css', 'trips.js', 'car-link.js', 'geo.js', 'zones.js', 'share.js', 'diag.js', 'ice.js', 'nav.js',
+  'accel.html', 'weather.html', 'chargers.html', 'radio.html', 'board.html', 'park.html', 'arrive.html', 'ttt.html', 'convoy.html',
   'vendor/peerjs.min.js', 'vendor/qrcode.js', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', function (e) {

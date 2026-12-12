@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Табло — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 14px; display: flex; flex-direction: column; gap: 12px; height: calc(100% - 60px); }
+  textarea { flex: 1; min-height: 90px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; font-size: 22px; resize: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips .btn { min-height: 44px; font-size: 15px; font-weight: 500; }
+  .acts { display: flex; gap: 10px; }
+  .acts .btn { flex: 1; min-height: 60px; font-size: 19px; }
+  #screen { position: fixed; inset: 0; z-index: 30; background: #000; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 3vh 3vw; cursor: pointer; overflow: hidden; }
+  #screen.light { background: #fff; color: #000; }
+  #big { font-weight: 800; line-height: 1.08; white-space: pre-wrap; width: 100%; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  #sub { font-size: 4.5vh; font-weight: 500; opacity: .7; margin-top: 2vh; }
+  #tip { position: absolute; bottom: 10px; left: 0; right: 0; font-size: 13px; opacity: .35; }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Табло</h1>
+</nav>
+<main>
+  <textarea id="txt" placeholder="Текст на весь екран"></textarea>
+  <div class="chips" id="chips"></div>
+  <div class="seg">
+    <button class="btn sel" data-c="dark">Світле на чорному</button>
+    <button class="btn" data-c="light">Чорне на білому</button>
+  </div>
+  <div class="acts">
+    <button class="btn main" id="show">Показати текст</button>
+    <button class="btn" id="clock">Годинник</button>
+  </div>
+</main>
+<div id="screen" hidden>
+  <div id="big"></div>
+  <div id="sub"></div>
+  <div id="tip">Дотик повертає назад</div>
+</div>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var PRESETS = ['Повернусь за 10 хвилин', 'Зараз від\'їжджаю', 'Заряджаюсь до 80%', 'Дякую!', 'Тварина в безпеці, клімат увімкнено'];
+var DAYS = ['неділя', 'понеділок', 'вівторок', 'середа', 'четвер', 'п\'ятниця', 'субота'];
+var MONTHS = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+var color = 'dark', timer = null, wl = null;
+try { $('txt').value = localStorage.getItem('tt-board') || ''; color = localStorage.getItem('tt-board-color') || 'dark'; } catch (e) {}
+function p2(n) { return (n < 10 ? '0' : '') + n; }
+
+// найбільший розмір шрифту, за якого текст ще вміщується
+function fit() {
+  var s = $('screen'), b = $('big'), subH = $('sub').textContent ? $('sub').offsetHeight + s.clientHeight * 0.02 : 0;
+  var maxH = s.clientHeight * 0.92 - subH, lo = 16, hi = 600;
+  while (hi - lo > 1) {
+    var mid = (lo + hi) >> 1;
+    b.style.fontSize = mid + 'px';
+    // текст переноситься сам; scrollWidth більший за ширину лише коли не влазить найдовше слово
+    if (b.scrollWidth <= b.clientWidth + 1 && b.offsetHeight <= maxH) lo = mid; else hi = mid;
+  }
+  b.style.fontSize = lo + 'px';
+}
+function open(text, sub) {
+  $('big').textContent = text; $('sub').textContent = sub || '';
+  $('screen').className = color === 'light' ? 'light' : '';
+  $('screen').hidden = false;
+  fit();
+  if ('wakeLock' in navigator && !wl) navigator.wakeLock.request('screen').then(function (l) { wl = l; }).catch(function () {});
+}
+function close() {
+  $('screen').hidden = true;
+  clearInterval(timer); timer = null;
+  if (wl) { wl.release().catch(function () {}); wl = null; }
+}
+$('show').onclick = function () {
+  var v = $('txt').value.trim();
+  if (!v) { $('txt').focus(); return; }
+  try { localStorage.setItem('tt-board', v); } catch (e) {}
+  open(v);
+};
+$('clock').onclick = function () {
+  var last = '';
+  function tick() {
+    var d = new Date(), t = p2(d.getHours()) + ':' + p2(d.getMinutes());
+    if (t !== last) { last = t; open(t, DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()]); }
+  }
+  tick(); timer = setInterval(tick, 1000);
+};
+$('screen').onclick = close;
+window.addEventListener('resize', function () { if (!$('screen').hidden) fit(); });
+PRESETS.forEach(function (p) {
+  var b = document.createElement('button'); b.className = 'btn'; b.textContent = p;
+  b.onclick = function () { $('txt').value = p; };
+  $('chips').appendChild(b);
+});
+Array.prototype.forEach.call(document.querySelectorAll('[data-c]'), function (b) {
+  b.classList.toggle('sel', b.dataset.c === color);
+  b.onclick = function () {
+    color = b.dataset.c;
+    try { localStorage.setItem('tt-board-color', color); } catch (e) {}
+    Array.prototype.forEach.call(document.querySelectorAll('[data-c]'), function (x) { x.classList.toggle('sel', x === b); });
+  };
+});
+</script>
+</body>
+</html>

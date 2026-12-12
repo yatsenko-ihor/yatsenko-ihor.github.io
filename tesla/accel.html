@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Заміри розгону — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: grid; grid-template-columns: 1fr 1.15fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  .now { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 0; }
+  #spd { font-size: min(30vh, 22vw); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  .unit { color: var(--dim); font-size: 18px; margin-top: 4px; }
+  #hint { font-size: 18px; font-weight: 600; margin-top: 16px; min-height: 48px; padding: 0 12px; line-height: 1.3; }
+  #hint.go { color: var(--accent); }
+  #rate { color: var(--dim); font-size: 13px; margin-top: 8px; }
+  .side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }
+  .m { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+  .m.live { border-color: var(--accent); }
+  .m .name { color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
+  .m .last { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .m .last small { font-size: 15px; font-weight: 500; color: var(--dim); margin-left: 4px; }
+  .m .best { color: var(--dim); font-size: 14px; }
+  .m .best b { color: var(--ok); font-weight: 600; }
+  .foot { display: flex; gap: 10px; align-items: center; }
+  .foot .note { flex: 1; font-size: 12px; }
+  @media (max-width: 620px) { body { overflow: auto; } main { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Заміри розгону</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="card now">
+    <div id="spd">–</div>
+    <div class="unit">км/год</div>
+    <div id="hint"></div>
+    <div id="rate"></div>
+  </div>
+  <div class="side">
+    <div class="grid" id="grid"></div>
+    <div class="foot">
+      <div class="note">Заміри за GPS, тому приблизні. Роби їх лише там, де це безпечно й дозволено.</div>
+      <button class="btn danger" id="reset">Скинути</button>
+    </div>
+  </div>
+</main>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var METRICS = [
+  { id: 'z50', name: '0–50 км/год' }, { id: 'z100', name: '0–100 км/год' },
+  { id: 'r80', name: '80–120 км/год' }, { id: 'b100', name: 'Гальмування 100–0', dist: true }
+];
+var START = 1.5;                 // км/год: поріг початку руху
+var res = {};
+try { res = JSON.parse(localStorage.getItem('tt-accel')) || {}; } catch (e) {}
+
+function fmt(v, d) { return v.toFixed(d).replace('.', ','); }
+function result(id, sec, meters) {
+  var r = { s: sec, m: meters == null ? null : meters, ts: Date.now() };
+  var cur = res[id] || (res[id] = {});
+  cur.last = r;
+  var better = !cur.best || (meters != null ? meters < cur.best.m : sec < cur.best.s);
+  if (better) cur.best = r;
+  try { localStorage.setItem('tt-accel', JSON.stringify(res)); } catch (e) {}
+  paintGrid();
+}
+
+/* ---------- автомати замірів: усі працюють одночасно ---------- */
+var prev = null;
+var launch = { state: 'idle', still: 0, t0: 0, max: 0, got50: false };
+var roll = { on: false, t80: 0 };
+var brake = { on: false, t0: 0, dist: 0, min: 0 };
+// момент перетину порога між двома відліками GPS (лінійна інтерполяція)
+function cross(thr, p, c) { return p.t + (thr - p.v) / (c.v - p.v) * (c.t - p.t); }
+
+function sample(t, v) {
+  var c = { t: t, v: v }, p = prev;
+  if (p && t > p.t) {
+    var dt = (t - p.t) / 1000;
+    // 0–50 і 0–100: старт з повної зупинки
+    if (launch.state === 'idle') {
+      if (v < 1) { launch.still += dt; if (launch.still >= 1) launch.state = 'ready'; } else launch.still = 0;
+    } else if (launch.state === 'ready' && p.v < START && v >= START) {
+      launch.state = 'run'; launch.t0 = cross(START, p, c); launch.max = v; launch.got50 = false;
+    }
+    if (launch.state === 'run') {
+      if (v > launch.max) launch.max = v;
+      if (!launch.got50 && p.v < 50 && v >= 50) { launch.got50 = true; result('z50', (cross(50, p, c) - launch.t0) / 1000); }
+      if (p.v < 100 && v >= 100) { launch.state = 'idle'; launch.still = 0; result('z100', (cross(100, p, c) - launch.t0) / 1000); }
+      else if (v < launch.max - 6 || t - launch.t0 > 45000) { launch.state = 'idle'; launch.still = 0; }
+    }
+    // 80–120 на ходу
+    if (!roll.on) { if (p.v < 80 && v >= 80) { roll.on = true; roll.t80 = cross(80, p, c); } }
+    else if (v < 77 || t - roll.t80 > 40000) roll.on = false;
+    else if (p.v < 120 && v >= 120) { roll.on = false; result('r80', (cross(120, p, c) - roll.t80) / 1000); }
+    // гальмування 100–0: час і шлях
+    if (!brake.on) {
+      if (p.v > 100 && v <= 100) { brake.on = true; brake.t0 = cross(100, p, c); brake.min = v; brake.dist = (100 + v) / 2 / 3.6 * ((t - brake.t0) / 1000); }
+    } else {
+      brake.dist += (p.v + v) / 2 / 3.6 * dt;
+      if (v < brake.min) brake.min = v;
+      if (v > brake.min + 4 || t - brake.t0 > 30000) brake.on = false;
+      else if (v < START) { brake.on = false; result('b100', (t - brake.t0) / 1000, brake.dist); }
+    }
+  }
+  prev = c;
+}
+
+/* ---------- екран ---------- */
+function paintGrid() {
+  var g = $('grid');
+  g.innerHTML = '';
+  METRICS.forEach(function (m) {
+    var r = res[m.id] || {}, d = document.createElement('div');
+    var live = (m.id === 'z50' && launch.state === 'run' && !launch.got50) || (m.id === 'z100' && launch.state === 'run') ||
+      (m.id === 'r80' && roll.on) || (m.id === 'b100' && brake.on);
+    d.className = 'm' + (live ? ' live' : ''); d.id = 'm-' + m.id;
+    var n = document.createElement('div'); n.className = 'name'; n.textContent = m.name + (live ? ' · замір…' : '');
+    var l = document.createElement('div'); l.className = 'last';
+    l.innerHTML = r.last ? (m.dist ? fmt(r.last.m, 1) + '<small>м</small>' : fmt(r.last.s, 1) + '<small>с</small>') : '–';
+    var b = document.createElement('div'); b.className = 'best';
+    if (r.best) b.innerHTML = 'Найкраще: <b>' + (m.dist ? fmt(r.best.m, 1) + ' м за ' + fmt(r.best.s, 1) + ' с' : fmt(r.best.s, 1) + ' с') + '</b>';
+    else b.textContent = 'Ще не було';
+    d.appendChild(n); d.appendChild(l); d.appendChild(b);
+    g.appendChild(d);
+  });
+}
+var stamps = [];
+function paint() {
+  var f = Geo.last(), now = Date.now();
+  if (!f) return;
+  var stale = now - f.t > 3000, kmh = stale ? 0 : f.spd * 3.6;
+  $('spd').textContent = Math.round(kmh);
+  $('st').className = 'stat ' + (stale ? 'err' : 'on');
+  $('stTxt').textContent = stale ? 'Немає сигналу GPS' : 'GPS ±' + Math.round(f.acc) + ' м';
+  while (stamps.length && now - stamps[0] > 5000) stamps.shift();
+  var hz = stamps.length / 5;
+  $('rate').textContent = hz ? 'GPS оновлюється ' + fmt(hz, 1) + ' раз/с · похибка заміру до ±' + fmt(Math.min(2, 0.5 / hz), 1) + ' с' : '';
+  var h = $('hint'), go = false, text;
+  if (launch.state === 'run') { text = 'Замір розгону…'; go = true; }
+  else if (brake.on) { text = 'Замір гальмування…'; go = true; }
+  else if (launch.state === 'ready') { text = 'Готово до старту 0–100'; go = true; }
+  else if (kmh < 1) text = 'Стій на місці ще секунду…';
+  else text = 'Для 0–100 зупинись повністю. 80–120 і гальмування міряються на ходу самі.';
+  h.textContent = text; h.className = go ? 'go' : '';
+  paintGrid();
+}
+var armed = 0;
+$('reset').onclick = function () {
+  if (Date.now() - armed > 4000) { armed = Date.now(); this.textContent = 'Точно скинути?'; var b = this; setTimeout(function () { b.textContent = 'Скинути'; }, 4000); return; }
+  res = {}; try { localStorage.removeItem('tt-accel'); } catch (e) {}
+  this.textContent = 'Скинути'; paintGrid();
+};
+Geo.on(function (f) { stamps.push(f.t); if (f.acc <= 30) sample(f.t, f.spd * 3.6); });
+Geo.onError(function (msg) { $('st').className = 'stat err'; $('stTxt').textContent = msg; });
+Geo.start();
+paintGrid();
+setInterval(paint, 500);
+if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(function () {});
+</script>
+</body>
+</html>

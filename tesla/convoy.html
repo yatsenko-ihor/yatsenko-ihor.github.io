@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Колона — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { -webkit-user-select: none; user-select: none; }
+  main { padding: 14px; height: calc(100% - 60px); }
+  #lobby { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; height: 100%; align-content: start; }
+  #lobby .card { display: flex; flex-direction: column; gap: 12px; }
+  #lobby h2 { font-size: 19px; margin: 0; }
+  #codeIn { height: 64px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; font-size: 30px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; text-align: center; width: 100%; }
+  #lobby .btn { min-height: 60px; font-size: 18px; }
+  #lNote { color: var(--warn); font-size: 14px; min-height: 20px; }
+  #run { display: grid; grid-template-columns: 1fr 1.1fr; gap: 14px; height: 100%; }
+  .left { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .big { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 0; }
+  #code { font-size: 15px; color: var(--dim); }
+  #code b { color: var(--text); font-size: 26px; letter-spacing: .18em; margin-left: 8px; }
+  #dist { font-size: min(18vh, 12vw); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  #rel { font-size: 22px; font-weight: 600; color: var(--accent); min-height: 30px; }
+  #info { color: var(--dim); font-size: 15px; margin-top: 6px; min-height: 20px; }
+  #wait { font-size: 18px; line-height: 1.5; color: var(--dim); padding: 0 16px; }
+  .radar { position: relative; min-height: 0; padding: 0; overflow: hidden; }
+  #cv { width: 100%; height: 100%; display: block; }
+  @media (max-width: 620px) { main { height: auto; } #lobby, #run { grid-template-columns: 1fr; height: auto; } .radar { height: 90vw; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Колона</h1>
+  <span id="st" class="stat"><i></i><span id="stTxt">Не в колоні</span></span>
+</nav>
+<main>
+  <div id="lobby" hidden>
+    <div class="card">
+      <h2>Нова колона</h2>
+      <p class="note">Отримаєш код із шести символів. Друга машина вводить його в себе, і ви бачите одна одну.</p>
+      <button class="btn main" id="create">Створити колону</button>
+    </div>
+    <div class="card">
+      <h2>Приєднатись</h2>
+      <input type="text" id="codeIn" maxlength="6" placeholder="КОД" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="btn" id="join">Приєднатись</button>
+      <div id="lNote"></div>
+    </div>
+  </div>
+
+  <div id="run" hidden>
+    <div class="left">
+      <div class="card big">
+        <div id="code">Код колони<b id="codeTxt"></b></div>
+        <div id="wait" hidden></div>
+        <div id="dist" hidden>–</div>
+        <div id="rel"></div>
+        <div id="info"></div>
+      </div>
+      <button class="btn danger" id="leave">Вийти з колони</button>
+    </div>
+    <div class="card radar"><canvas id="cv"></canvas></div>
+  </div>
+</main>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var AL = 'abcdefghjkmnpqrstuvwxyz23456789';
+var code = '', peer = null, conn = null, role = '', state = 'off', other = null, retry = null, lastSent = 0;
+try { code = localStorage.getItem('tt-convoy') || ''; } catch (e) {}
+
+function rand(n) { var a = new Uint8Array(n), s = ''; crypto.getRandomValues(a); for (var i = 0; i < n; i++) s += AL[a[i] % AL.length]; return s; }
+function setState(s) { state = s; paint(); }
+function pid(r) { return 'ttcv' + code + r; }
+function hook(c) {
+  conn = c;
+  c.on('open', function () { if (c === conn) { setState('on'); push(true); } });
+  c.on('data', function (m) { if (m && m.t === 'pos' && typeof m.lat === 'number' && typeof m.lon === 'number') { other = m; other.rx = Date.now(); paint(); } });
+  var gone = function () { if (c !== conn) return; conn = null; setState('wait'); if (role === 'b') { clearTimeout(retry); retry = setTimeout(dial, 4000); } };
+  c.on('close', gone); c.on('error', gone);
+}
+function dial() { if (!peer || peer.destroyed || role !== 'b' || conn) return; hook(peer.connect(pid('a'), { reliable: true })); clearTimeout(retry); retry = setTimeout(function () { if (state !== 'on') { if (conn) { try { conn.close(); } catch (e) {} conn = null; } dial(); } }, 20000); }
+// Перша машина займає місце «a» й чекає; друга бачить, що «a» зайнято, стає «b» і дзвонить першій.
+function open(r) {
+  clearTimeout(retry);
+  if (peer) { try { peer.destroy(); } catch (e) {} }
+  role = r; conn = null;
+  setState('connecting');
+  var p = peer = new Peer(pid(r), TTIce.peerOpts());
+  p.on('open', function () { if (p !== peer) return; setState('wait'); if (r === 'b') dial(); });
+  p.on('connection', function (c) { if (p !== peer) return; if (conn) { try { conn.close(); } catch (e) {} } hook(c); });
+  p.on('error', function (e) {
+    if (p !== peer) return;
+    if (e.type === 'unavailable-id') {
+      if (r === 'a') open('b');
+      else { leave(); $('lNote').textContent = 'У цій колоні вже дві машини.'; }
+    } else if (e.type === 'peer-unavailable') { conn = null; clearTimeout(retry); retry = setTimeout(function () { if (role === 'b') open('a'); }, 4000); }
+    else if (['network', 'server-error', 'socket-error', 'socket-closed'].indexOf(e.type) >= 0) { setState('err'); clearTimeout(retry); retry = setTimeout(function () { open('a'); }, 5000); }
+  });
+  p.on('disconnected', function () { if (p !== peer) return; clearTimeout(retry); retry = setTimeout(function () { if (p === peer && !p.destroyed) { try { p.reconnect(); } catch (e) { open('a'); } } }, 3000); });
+}
+function enter(c) {
+  code = c; other = null;
+  try { localStorage.setItem('tt-convoy', code); } catch (e) {}
+  if (!window.Peer || !window.RTCPeerConnection) { setState('err'); return; }
+  open('a');
+}
+function leave() {
+  clearTimeout(retry);
+  if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+  conn = null; other = null; code = ''; role = '';
+  try { localStorage.removeItem('tt-convoy'); } catch (e) {}
+  setState('off');
+}
+function push(force) {
+  var f = Geo.last();
+  if (!f || !conn || !conn.open || (!force && f.t - lastSent < 2000)) return;
+  lastSent = f.t;
+  try { conn.send({ t: 'pos', lat: f.lat, lon: f.lon, spd: f.spd, hdg: f.hdg == null ? null : f.hdg, ts: f.t }); } catch (e) {}
+}
+
+/* ---------- екран ---------- */
+var LABEL = { off: 'Не в колоні', connecting: 'З\'єднуюсь…', wait: 'Чекаю другу машину', on: 'Колона на зв\'язку', err: 'Немає зв\'язку з сервером' };
+var CLS = { off: '', connecting: 'connecting', wait: 'wait', on: 'on', err: 'err' };
+function side(rel) {
+  rel = ((rel % 360) + 360) % 360;
+  return ['попереду', 'попереду праворуч', 'праворуч', 'позаду праворуч', 'позаду', 'позаду ліворуч', 'ліворуч', 'попереду ліворуч'][Math.round(rel / 45) % 8];
+}
+function wind(b) { return ['північ', 'північний схід', 'схід', 'південний схід', 'південь', 'південний захід', 'захід', 'північний захід'][Math.round(b / 45) % 8]; }
+function paint() {
+  $('lobby').hidden = !!code; $('run').hidden = !code;
+  $('st').className = 'stat ' + CLS[state]; $('stTxt').textContent = LABEL[state];
+  if (!code) return;
+  $('codeTxt').textContent = code.toUpperCase();
+  var f = Geo.last(), have = other && f;
+  $('dist').hidden = !have; $('wait').hidden = !!have;
+  if (!have) {
+    $('wait').textContent = !f ? 'Чекаю на GPS…' : state === 'on' ? 'Друга машина на зв\'язку, чекаю на її позицію…'
+      : 'Скажи цей код другій машині. Там: Тулбокс → «Колона» → «Приєднатись».';
+    $('rel').textContent = ''; $('info').textContent = '';
+    draw(null); return;
+  }
+  var d = Geo.hav(f.lat, f.lon, other.lat, other.lon), b = Geo.bearing(f.lat, f.lon, other.lat, other.lon);
+  var moving = f.hdg != null && f.spd > 1.5, age = Math.round((Date.now() - other.rx) / 1000), fresh = state === 'on' && age < 15;
+  $('dist').textContent = Geo.fmtDist(d);
+  $('rel').textContent = moving ? side(b - f.hdg) : 'на ' + wind(b);
+  $('info').textContent = (fresh ? 'їде ' + Math.round((other.spd || 0) * 3.6) + ' км/год' : 'остання відома позиція') + ' · оновлено ' + (age < 5 ? 'щойно' : age < 90 ? age + ' с тому' : Math.round(age / 60) + ' хв тому');
+  draw({ d: d, b: b, hdg: moving ? f.hdg : null, fresh: fresh });
+}
+function draw(o) {
+  var cv = $('cv'), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (!r.width) return;
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  var g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  var cx = r.width / 2, cy = r.height / 2, R = Math.min(r.width, r.height) / 2 - 26;
+  var range = 500;
+  if (o) [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000].some(function (x) { range = x; return o.d <= x * 0.92; });
+  g.strokeStyle = '#2a2f3a'; g.lineWidth = 1.5;
+  [1 / 3, 2 / 3, 1].forEach(function (k) { g.beginPath(); g.arc(cx, cy, R * k, 0, 7); g.stroke(); });
+  g.fillStyle = '#8f97aa'; g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(o && o.hdg != null ? 'КУРС ↑' : 'ПІВНІЧ ↑', cx, cy - R - 13);
+  g.textAlign = 'left'; g.fillText(Geo.fmtDist(range), cx + 6, cy - R + 12);
+  // я: трикутник у центрі
+  g.fillStyle = '#eef0f5'; g.beginPath(); g.moveTo(cx, cy - 11); g.lineTo(cx + 8, cy + 9); g.lineTo(cx - 8, cy + 9); g.closePath(); g.fill();
+  if (!o) return;
+  var a = (o.b - (o.hdg != null ? o.hdg : 0)) * Math.PI / 180, k = Math.min(1, o.d / range);
+  var x = cx + Math.sin(a) * R * k, y = cy - Math.cos(a) * R * k;
+  g.strokeStyle = 'rgba(61,214,198,.35)'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke();
+  g.fillStyle = o.fresh ? '#3dd6c6' : '#566074'; g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill();
+}
+
+$('create').onclick = function () { enter(rand(6)); };
+$('join').onclick = function () {
+  var c = $('codeIn').value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (c.length !== 6) { $('lNote').textContent = 'Код має шість символів.'; return; }
+  $('lNote').textContent = '';
+  enter(c);
+};
+var armed = 0;
+$('leave').onclick = function () {
+  if (Date.now() - armed > 4000) { armed = Date.now(); this.textContent = 'Точно вийти?'; var b = this; setTimeout(function () { b.textContent = 'Вийти з колони'; }, 4000); return; }
+  this.textContent = 'Вийти з колони'; leave();
+};
+Geo.on(function () { push(false); });
+Geo.onError(function () {});
+Geo.start();
+if (code) enter(code); else paint();
+setInterval(paint, 1000);
+window.addEventListener('resize', paint);
+if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(function () {});
+</script>
+</body>
+</html>

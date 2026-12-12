@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Паркування — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 14px; height: calc(100% - 60px); }
+  #empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; }
+  #save { min-height: 84px; padding: 0 40px; font-size: 22px; }
+  #saved { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; height: 100%; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .card h2 { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 8px; }
+  #since { font-size: 24px; font-weight: 700; }
+  #where { color: var(--dim); font-size: 15px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #noteIn { width: 100%; height: 50px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font-size: 17px; }
+  #left { font-size: 52px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  #left.warn { color: var(--warn); }
+  #left.over { color: var(--rec); }
+  #until { color: var(--dim); font-size: 15px; margin-bottom: 12px; min-height: 20px; }
+  .seg .btn { min-height: 52px; }
+  .grow { flex: 1; }
+  @media (max-width: 620px) { main { height: auto; } #saved { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Паркування</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div id="empty" hidden>
+    <button class="btn main" id="save">Запам'ятати це місце</button>
+    <p class="note" id="emptyNote">Збереже координати авто й час. Потім їх можна надіслати на телефон і поставити таймер паркомата.</p>
+  </div>
+  <div id="saved" hidden>
+    <div class="col">
+      <div class="card">
+        <h2>Місце</h2>
+        <div id="since"></div>
+        <div id="where"></div>
+      </div>
+      <div class="card">
+        <h2>Нотатка (рівень, номер місця)</h2>
+        <input type="text" id="noteIn" placeholder="напр. рівень −2, місце 214" autocomplete="off">
+      </div>
+      <div class="grow"></div>
+      <button class="btn main" id="send" style="min-height:60px;font-size:18px"></button>
+      <button class="btn danger" id="forget">Забути місце</button>
+    </div>
+    <div class="col">
+      <div class="card grow">
+        <h2>Таймер паркомата</h2>
+        <div id="left">–</div>
+        <div id="until"></div>
+        <div class="seg">
+          <button class="btn" data-add="15">+15 хв</button>
+          <button class="btn" data-add="30">+30 хв</button>
+          <button class="btn" data-add="60">+1 год</button>
+        </div>
+        <button class="btn" id="clr" style="width:100%;margin-top:8px">Скинути таймер</button>
+        <p class="note" style="margin-top:12px">Сигнал звучить, лише поки ця сторінка відкрита в авто. Час закінчення потрапляє в назву точки, яку ти надсилаєш на телефон.</p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="trips.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var spot = null, actx = null, beeped = {};
+try { spot = JSON.parse(localStorage.getItem('tt-park')); } catch (e) {}
+function p2(n) { return (n < 10 ? '0' : '') + n; }
+function hm(t) { var d = new Date(t); return p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+function store() { try { if (spot) localStorage.setItem('tt-park', JSON.stringify(spot)); else localStorage.removeItem('tt-park'); } catch (e) {} }
+function beep(n) {
+  if (!actx) return;
+  for (var i = 0; i < n; i++) {
+    var o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = 880; g.gain.value = 0.25; o.connect(g); g.connect(actx.destination);
+    o.start(actx.currentTime + i * 0.4); o.stop(actx.currentTime + i * 0.4 + 0.25);
+  }
+}
+function title() {
+  var t = 'Паркування';
+  if (spot.until) t += ' до ' + hm(spot.until);
+  if (spot.note) t += ' · ' + spot.note;
+  return t;
+}
+function paint() {
+  var f = Geo.last(), now = Date.now();
+  $('empty').hidden = !!spot; $('saved').hidden = !spot;
+  if (f) { $('st').className = 'stat ' + (f.acc <= 20 ? 'on' : 'wait'); $('stTxt').textContent = 'GPS ±' + Math.round(f.acc) + ' м'; }
+  if (!spot) return;
+  var mins = Math.round((now - spot.t) / 60000);
+  $('since').textContent = 'Припарковано о ' + hm(spot.t) + (mins >= 1 ? ' (' + (mins < 90 ? mins + ' хв' : Math.round(mins / 60) + ' год') + ' тому)' : '');
+  $('where').textContent = spot.lat.toFixed(5) + ', ' + spot.lon.toFixed(5) + (f ? ' · звідси ' + Geo.fmtDist(Geo.hav(f.lat, f.lon, spot.lat, spot.lon)) : '');
+  $('send').textContent = NavSend.label() === 'На телефон' ? 'Надіслати на телефон' : 'Показати координати';
+  var L = $('left');
+  if (!spot.until) { L.textContent = '–'; L.className = ''; $('until').textContent = 'Таймер не встановлено'; return; }
+  var ms = spot.until - now, s = Math.max(0, Math.round(ms / 1000));
+  L.textContent = ms <= 0 ? 'Час вийшов' : Math.floor(s / 3600) + ':' + p2(Math.floor(s % 3600 / 60)) + ':' + p2(s % 60);
+  L.className = ms <= 0 ? 'over' : (ms < 300000 ? 'warn' : '');
+  $('until').textContent = 'Оплачено до ' + hm(spot.until);
+  if (ms <= 0 && !beeped.end) { beeped.end = 1; beep(3); }
+  else if (ms > 0 && ms < 300000 && !beeped.warn) { beeped.warn = 1; beep(1); }
+}
+$('save').onclick = function () {
+  var f = Geo.last();
+  if (!f || Date.now() - f.t > 10000) { $('emptyNote').textContent = 'Немає позиції GPS. Зачекай на сигнал і спробуй ще раз.'; return; }
+  spot = { lat: f.lat, lon: f.lon, t: Date.now(), note: '', until: 0 };
+  store(); $('noteIn').value = ''; paint();
+};
+$('noteIn').oninput = function () { spot.note = this.value.trim().slice(0, 80); store(); };
+Array.prototype.forEach.call(document.querySelectorAll('[data-add]'), function (b) {
+  b.onclick = function () {
+    if (!actx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) { actx = new AC(); actx.resume(); } }
+    spot.until = Math.max(spot.until || 0, Date.now()) + (+b.dataset.add) * 60000;
+    beeped = {}; store(); paint();
+  };
+});
+$('clr').onclick = function () { spot.until = 0; beeped = {}; store(); paint(); };
+$('send').onclick = function () { NavSend.go({ title: title(), lat: spot.lat, lon: spot.lon }); };
+var armed = 0;
+$('forget').onclick = function () {
+  if (Date.now() - armed > 4000) { armed = Date.now(); this.textContent = 'Точно забути?'; var b = this; setTimeout(function () { b.textContent = 'Забути місце'; }, 4000); return; }
+  spot = null; store(); this.textContent = 'Забути місце'; paint();
+};
+if (spot) $('noteIn').value = spot.note || '';
+Geo.onError(function (msg) { $('st').className = 'stat err'; $('stTxt').textContent = msg; });
+Geo.start();
+CarLink.start('park');
+paint();
+setInterval(paint, 1000);
+</script>
+</body>
+</html>
