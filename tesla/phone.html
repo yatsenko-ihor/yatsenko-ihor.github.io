@@ -74,6 +74,7 @@
 </main>
 
 <script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
 <script src="diag.js"></script>
 <script>
 'use strict';
@@ -81,7 +82,7 @@ var $ = function (id) { return document.getElementById(id); };
 var MONTHS = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'];
 function p2(n) { return (n < 10 ? '0' : '') + n; }
 
-var carId = (location.hash || '').slice(1).replace(/[^a-z0-9]/gi, '');
+var carId = TTIce.readHash();
 try {
   if (carId) localStorage.setItem('tt-car', carId); else carId = localStorage.getItem('tt-car') || '';
 } catch (e) {}
@@ -129,7 +130,7 @@ function connect() {
   if (!tried) { tried = true; setSt('connecting'); }   // далі статус міняють лише успіх або помилка, щоб не блимав
   if (peer && !peer.destroyed && !peer.disconnected) { dial(); schedule(20000); return; }
   if (peer) { try { peer.destroy(); } catch (e) {} }
-  var p = peer = new Peer(sigOpts());
+  var p = peer = new Peer(TTIce.peerOpts());
   p.on('open', function () { Diag.log('сервер: підключено'); if (p === peer) { $('why').textContent = 'Сервер на зв\'язку, шукаю авто…'; dial(); schedule(20000); } });
   p.on('error', function (e) {
     Diag.log('помилка: ' + e.type);

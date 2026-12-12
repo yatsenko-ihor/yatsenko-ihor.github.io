@@ -52,7 +52,7 @@ var Share = (function () {
     if (peer) { try { peer.destroy(); } catch (e) {} }
     conns = [];
     setState('connecting');
-    var p = peer = new Peer(id(), sigOpts());
+    var p = peer = new Peer(id(), TTIce.peerOpts());
     p.on('open', function () { if (p === peer) setState('ready'); });
     p.on('connection', function (c) {
       c.on('open', function () {
@@ -96,7 +96,7 @@ var Share = (function () {
     enabled: enabled,
     setEnabled: function (on) { set(ON, on ? '1' : '0'); if (on) start(); else stop(); },
     rotate: function () { set(ID, 'tl' + rand(18)); if (enabled()) connect(); },
-    viewerUrl: function () { return new URL('where.html' + sigQuery() + '#' + id(), location.href).href; },
+    viewerUrl: function () { return new URL('where.html' + sigQuery() + '#' + id() + TTIce.hashPart(), location.href).href; },
     state: function () { return state; },
     viewers: function () { return conns.length; },
     on: function (f) { subs.push(f); },

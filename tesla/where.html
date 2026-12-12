@@ -52,10 +52,11 @@
 </footer>
 
 <script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
 <script>
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
-var shareId = (location.hash || '').slice(1).replace(/[^a-z0-9]/gi, '');
+var shareId = TTIce.readHash();
 var LABEL = { connecting: 'З\'єднуюсь…', on: 'Авто на зв\'язку', off: 'Авто не на зв\'язку' };
 var tried = false, peer = null, conn = null, alive = false, rt = null, pos = null, zoom = 15, tiles = {};
 
@@ -92,7 +93,7 @@ function connect() {
   if (!tried) { tried = true; setSt('connecting'); }   // далі статус міняють лише успіх або помилка, щоб не блимав
   if (peer && !peer.destroyed && !peer.disconnected) { dial(); schedule(20000); return; }
   if (peer) { try { peer.destroy(); } catch (e) {} }
-  var p = peer = new Peer(sigOpts());
+  var p = peer = new Peer(TTIce.peerOpts());
   p.on('open', function () { if (p === peer) { $('why').textContent = 'Сервер на зв\'язку, шукаю авто…'; dial(); schedule(20000); } });
   p.on('error', function (e) {
     if (p !== peer) return;

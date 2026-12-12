@@ -26,7 +26,7 @@ var CarLink = (function () {
     return { host: hp[0], port: +hp[1] || 9000, path: '/', secure: false };
   }
   function sigQuery() { var m = /[?&](sig=[^&#]+)/.exec(location.search); return m ? '?' + m[1] : ''; }
-  function phoneUrl() { return new URL('phone.html' + sigQuery() + '#' + carId(), location.href).href; }
+  function phoneUrl() { return new URL('phone.html' + sigQuery() + '#' + carId() + TTIce.hashPart(), location.href).href; }
 
   function dlog(t) { if (window.Diag) Diag.log(t); }
   function emit(k, v) { listeners[k].forEach(function (f) { try { f(v); } catch (e) { console.error(e); } }); }
@@ -79,7 +79,7 @@ var CarLink = (function () {
     if (peer) { try { peer.destroy(); } catch (e) {} }
     conns = [];
     setState('connecting');
-    var p = peer = new Peer(carId(), sigOpts());
+    var p = peer = new Peer(carId(), TTIce.peerOpts());
     p.on('open', function () { dlog('сервер: зареєстровано'); if (p === peer) setState(conns.length ? 'on' : 'wait'); });
     p.on('connection', function (c) {
       dlog('вхідне з\'єднання від телефона');

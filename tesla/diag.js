@@ -80,7 +80,7 @@ var Diag = (function () {
 
       t0 = Date.now();
       try {
-        tmp = new Peer(sigOpts());
+        tmp = new Peer(TTIce.peerOpts());
         cfg = tmp.options.config;
         await timed(new Promise(function (res, rej) { tmp.on('open', res); tmp.on('error', function (e) { rej(new Error(e.type)); }); }), 10000);
         wsOk = true;
@@ -92,7 +92,8 @@ var Diag = (function () {
       else {
         add(ty.host ? 'OK' : 'УВАГА', 'Локальна адреса: ' + (ty.host ? 'є' : 'немає'));
         add(ty.srflx ? 'OK' : 'УВАГА', 'STUN, вихід назовні по UDP: ' + (ty.srflx ? 'працює' : 'не працює'));
-        add(ty.relay ? 'OK' : 'УВАГА', 'TURN, ретранслятор: ' + (ty.relay ? 'доступний' : 'недоступний'));
+        var own = TTIce.get();
+        add(ty.relay ? 'OK' : 'УВАГА', 'TURN, ретранслятор (' + (own ? 'свій: ' + own.host : 'публічний PeerJS') + '): ' + (ty.relay ? 'доступний' : 'недоступний'));
       }
 
       var info = { lines: [] };

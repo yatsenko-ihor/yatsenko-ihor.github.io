@@ -20,6 +20,15 @@
   .item .row { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
   .item time { color: var(--dim); font-size: 13px; margin-right: auto; }
   .empty { color: var(--dim); text-align: center; padding: 50px 20px; font-size: 16px; line-height: 1.5; }
+  .qr { max-height: 100%; overflow-y: auto; }
+  #turnPop { position: fixed; inset: 0; z-index: 50; background: rgba(8,9,12,.85); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  #turnPop .card { width: 100%; max-width: 520px; }
+  #turnPop h3 { margin: 0 0 4px; font-size: 20px; }
+  #turnPop label { display: block; color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin: 10px 2px 5px; }
+  #turnPop input { width: 100%; height: 46px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font-size: 16px; }
+  #turnPop .row { display: flex; gap: 8px; margin-top: 14px; }
+  #turnPop .row .btn { flex: 1; padding: 0 8px; }
+  #turnNote { color: var(--warn); font-size: 14px; min-height: 20px; margin-top: 8px; }
   @media (max-width: 620px) { main { grid-template-columns: 1fr; height: auto; } }
 </style>
 </head>
@@ -27,6 +36,7 @@
 <nav class="top">
   <a class="home" href="./">← Тулбокс</a>
   <h1>Телефон</h1>
+  <button class="btn" id="turnBtn" style="min-height:44px">TURN</button>
   <button class="btn" id="diagBtn" style="min-height:44px">Діагностика</button>
   <span id="st" class="stat connecting"><i></i><span id="stTxt">З'єднуюсь…</span></span>
 </nav>
@@ -42,9 +52,27 @@
     <div id="items"></div>
   </div>
 </main>
+<div id="turnPop" hidden>
+  <div class="card">
+    <h3>Свій TURN-сервер</h3>
+    <label for="tHost">Адреса (домен або IP, порт необовʼязково)</label>
+    <input type="text" id="tHost" placeholder="turn.example.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label for="tUser">Користувач</label>
+    <input type="text" id="tUser" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label for="tPass">Пароль</label>
+    <input type="text" id="tPass" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="row">
+      <button class="btn main" id="tSave">Зберегти</button>
+      <button class="btn danger" id="tOff">Вимкнути</button>
+      <button class="btn" id="tClose">Закрити</button>
+    </div>
+    <div id="turnNote"></div>
+  </div>
+</div>
 
 <script src="trips.js"></script>
 <script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="diag.js"></script>
 <script src="car-link.js"></script>
@@ -93,11 +121,35 @@ function render(list) {
   });
 }
 
-var qr = qrcode(0, 'M');
-qr.addData(CarLink.phoneUrl());
-qr.make();
-$('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-$('qr').dataset.url = CarLink.phoneUrl();
+function drawQr() {
+  var qr = qrcode(0, 'M');
+  qr.addData(CarLink.phoneUrl());
+  qr.make();
+  $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  $('qr').dataset.url = CarLink.phoneUrl();
+}
+drawQr();
+
+/* ---------- свій TURN: зберігається в авто й потрапляє на телефон через QR ---------- */
+function turnLabel() { $('turnBtn').textContent = TTIce.get() ? 'TURN ✓' : 'TURN'; }
+$('turnBtn').onclick = function () {
+  var c = TTIce.get() || { host: '', user: '', pass: '' };
+  $('tHost').value = c.host; $('tUser').value = c.user; $('tPass').value = c.pass; $('turnNote').textContent = '';
+  $('turnPop').hidden = false;
+};
+$('tClose').onclick = function () { $('turnPop').hidden = true; };
+function applyTurn(c) {
+  TTIce.set(c); turnLabel(); drawQr(); CarLink.restart();
+  $('turnPop').hidden = true;
+  $('directNote').textContent = c ? 'TURN збережено. Відскануй QR телефоном заново, щоб він теж отримав налаштування.' : 'Свій TURN вимкнено.';
+}
+$('tSave').onclick = function () {
+  var c = { host: $('tHost').value.trim().replace(/^turns?:/i, ''), user: $('tUser').value.trim(), pass: $('tPass').value.trim() };
+  if (!TTIce.valid(c)) { $('turnNote').textContent = 'Заповни всі три поля. Адреса без пробілів і без https://, напр. turn.example.com або 203.0.113.7:3478'; return; }
+  applyTurn(c);
+};
+$('tOff').onclick = function () { applyTurn(null); };
+turnLabel();
 
 /* Прямий режим: з дозволом на мікрофон браузер віддає справжню локальну адресу замість прихованої (mDNS) */
 $('direct').onclick = function () {
