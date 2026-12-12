@@ -88,7 +88,8 @@ function setSt(s, why) {
   $('stTxt').textContent = LABEL[s];
   $('why').textContent = why || '';
 }
-function schedule() { clearTimeout(rt); rt = setTimeout(connect, 3000); }
+// Після помилки пробуємо знову швидко; поки спроба ще триває (ICE через мобільну мережу може йти 10+ с), чекаємо довше.
+function schedule(ms) { clearTimeout(rt); rt = setTimeout(connect, ms || 3000); }
 function lost(why) {
   if (alive) { alive = false; }
   setSt('off', why);
@@ -98,6 +99,11 @@ function dial() {
   if (conn) { try { conn.close(); } catch (e) {} }
   var c = conn = peer.connect(carId, { reliable: true });
   c.on('open', function () { if (c !== conn) return; alive = true; clearTimeout(rt); setSt('on'); });
+  c.on('iceStateChanged', function (st) {
+    if (c !== conn || alive) return;
+    if (st === 'failed') lost('Сервер бачить авто, але прямий канал не встановився (ICE failed). Спробуй іншу мережу на телефоні.');
+    else $('why').textContent = 'Авто знайдено, встановлюю канал (' + st + ')…';
+  });
   c.on('data', onData);
   c.on('close', function () { if (c === conn) lost('З\'єднання закрито. Пробую ще раз…'); });
   c.on('error', function () { if (c === conn) lost('Помилка з\'єднання. Пробую ще раз…'); });
@@ -106,10 +112,10 @@ function connect() {
   clearTimeout(rt);
   if (alive) return;
   if (!tried) { tried = true; setSt('connecting'); }   // далі статус міняють лише успіх або помилка, щоб не блимав
-  if (peer && !peer.destroyed && !peer.disconnected) { dial(); schedule(); return; }
+  if (peer && !peer.destroyed && !peer.disconnected) { dial(); schedule(20000); return; }
   if (peer) { try { peer.destroy(); } catch (e) {} }
   var p = peer = new Peer(sigOpts());
-  p.on('open', function () { if (p === peer) { dial(); schedule(); } });
+  p.on('open', function () { if (p === peer) { $('why').textContent = 'Сервер на зв\'язку, шукаю авто…'; dial(); schedule(20000); } });
   p.on('error', function (e) {
     if (p !== peer) return;
     lost(e.type === 'peer-unavailable' ? 'Авто не на зв\'язку. Відкрий Тулбокс на екрані авто.' : 'Немає зв\'язку (' + e.type + ')');

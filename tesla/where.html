@@ -66,12 +66,18 @@ function sigOpts() {
   return { host: hp[0], port: +hp[1] || 9000, path: '/', secure: false };
 }
 function setSt(s, why) { $('st').className = 'stat ' + s; $('stTxt').textContent = LABEL[s]; $('why').textContent = why || ''; }
-function schedule() { clearTimeout(rt); rt = setTimeout(connect, 4000); }
+// Після помилки пробуємо знову швидко; поки спроба ще триває (ICE через мобільну мережу може йти 10+ с), чекаємо довше.
+function schedule(ms) { clearTimeout(rt); rt = setTimeout(connect, ms || 4000); }
 function lost(why) { alive = false; setSt('off', why); paint(); schedule(); }
 function dial() {
   if (conn) { try { conn.close(); } catch (e) {} }
   var c = conn = peer.connect(shareId, { reliable: true });
   c.on('open', function () { if (c !== conn) return; alive = true; clearTimeout(rt); setSt('on'); });
+  c.on('iceStateChanged', function (st) {
+    if (c !== conn || alive) return;
+    if (st === 'failed') lost('Сервер бачить авто, але прямий канал не встановився (ICE failed). Спробуй іншу мережу на телефоні.');
+    else $('why').textContent = 'Авто знайдено, встановлюю канал (' + st + ')…';
+  });
   c.on('data', function (m) {
     if (!m || m.t !== 'pos' || typeof m.lat !== 'number' || typeof m.lon !== 'number') return;
     pos = m; pos.rx = Date.now();
@@ -84,10 +90,10 @@ function connect() {
   clearTimeout(rt);
   if (alive) return;
   if (!tried) { tried = true; setSt('connecting'); }   // далі статус міняють лише успіх або помилка, щоб не блимав
-  if (peer && !peer.destroyed && !peer.disconnected) { dial(); schedule(); return; }
+  if (peer && !peer.destroyed && !peer.disconnected) { dial(); schedule(20000); return; }
   if (peer) { try { peer.destroy(); } catch (e) {} }
   var p = peer = new Peer(sigOpts());
-  p.on('open', function () { if (p === peer) { dial(); schedule(); } });
+  p.on('open', function () { if (p === peer) { $('why').textContent = 'Сервер на зв\'язку, шукаю авто…'; dial(); schedule(20000); } });
   p.on('error', function (e) {
     if (p !== peer) return;
     lost(e.type === 'peer-unavailable' ? 'Авто зараз не транслює позицію. Сторінка перевіряє кожні кілька секунд.' : 'Немає зв\'язку (' + e.type + ')');

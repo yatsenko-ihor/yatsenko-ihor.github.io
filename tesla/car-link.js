@@ -4,7 +4,7 @@
 var CarLink = (function () {
   'use strict';
   var ID_KEY = 'tt-car-id', INBOX_KEY = 'tt-inbox';
-  var peer = null, conns = [], page = '', state = 'connecting', retry = null;
+  var peer = null, conns = [], page = '', state = 'connecting', retry = null, lastErr = '';
   var listeners = { status: [], inbox: [], motion: [] };
 
   function rand(n) {
@@ -95,7 +95,7 @@ var CarLink = (function () {
     p.on('error', function (e) {
       if (p !== peer) return;
       var fatal = ['unavailable-id', 'network', 'server-error', 'socket-error', 'socket-closed'].indexOf(e.type) >= 0;
-      if (fatal) { setState('err'); clearTimeout(retry); retry = setTimeout(connect, 4000); }
+      if (fatal) { lastErr = e.type; setState('err'); clearTimeout(retry); retry = setTimeout(connect, 4000); }
     });
   }
 
@@ -111,7 +111,8 @@ var CarLink = (function () {
     inbox: inbox,
     saveInbox: saveInbox,
     label: function (s) {
-      return { connecting: 'З\'єднуюсь…', wait: 'Чекаю телефон', on: 'Телефон підключено', err: 'Немає зв\'язку з сервером' }[s] || s;
+      if (s === 'err') return !window.Peer ? 'Бібліотека зв\'язку не завантажилась' : 'Немає зв\'язку з сервером' + (lastErr ? ' (' + lastErr + ')' : '');
+      return { connecting: 'З\'єднуюсь…', wait: 'Чекаю телефон', on: 'Телефон підключено' }[s] || s;
     }
   };
 })();
