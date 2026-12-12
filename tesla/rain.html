@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Радар дощу — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  #map { position: relative; overflow: hidden; padding: 0; background: #1c2028; min-height: 0; }
+  #map img { position: absolute; width: 256px; height: 256px; left: 0; top: 0; -webkit-user-drag: none; }
+  #map img.r { opacity: .8; }
+  #me { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.6); z-index: 3; }
+  .ctl { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 8px; z-index: 4; }
+  .ctl .btn { width: 48px; padding: 0; font-size: 20px; }
+  #frame { position: absolute; left: 10px; top: 10px; z-index: 4; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 14px; font-weight: 600; }
+  #attr { position: absolute; left: 0; bottom: 0; z-index: 4; background: rgba(255,255,255,.82); color: #222; font-size: 10px; padding: 2px 6px; }
+  .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .side h2 { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 6px; }
+  #head { font-size: 23px; font-weight: 700; line-height: 1.25; min-height: 58px; }
+  #head.wet { color: var(--info); }
+  #sub { color: var(--dim); font-size: 13px; margin: 2px 0 8px; }
+  #bars { width: 100%; height: 96px; display: block; }
+  #alerts { overflow-y: auto; min-height: 0; flex: 1; -webkit-overflow-scrolling: touch; }
+  .al { width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--warn); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; display: block; }
+  .al.sev { border-left-color: var(--rec); }
+  .al b { display: block; font-size: 16px; }
+  .al small { color: var(--dim); font-size: 13px; display: block; margin-top: 2px; }
+  .al p { font-size: 14px; line-height: 1.45; margin: 8px 0 0; white-space: pre-wrap; }
+  .none { color: var(--dim); font-size: 14px; padding: 4px 2px; line-height: 1.45; }
+  @media (max-width: 620px) { body { overflow: auto; } main { grid-template-columns: 1fr; height: auto; } #map { height: 80vw; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Радар дощу</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="card" id="map">
+    <div id="me" hidden></div>
+    <div id="frame" hidden></div>
+    <div class="ctl">
+      <button class="btn" id="play" aria-label="Програти останні дві години">▶</button>
+      <button class="btn" id="zin" aria-label="Наблизити">+</button>
+      <button class="btn" id="zout" aria-label="Віддалити">−</button>
+    </div>
+    <div id="attr">© OpenStreetMap · радар: RainViewer</div>
+  </div>
+  <div class="side">
+    <div class="card">
+      <h2 id="nowTitle">Опади на найближчі дві години</h2>
+      <div id="head">Завантажую…</div>
+      <div id="sub"></div>
+      <canvas id="bars"></canvas>
+    </div>
+    <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column">
+      <h2 id="alTitle">Попередження DWD</h2>
+      <div id="alerts"><div class="none">Завантажую…</div></div>
+    </div>
+  </div>
+</main>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var WET = 3;                         // 0,03 мм за 5 хв і більше вважаємо опадами (одиниці радара: 0,01 мм / 5 хв)
+function p2(n) { return (n < 10 ? '0' : '') + n; }
+function hm(t) { var d = new Date(t); return p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+
+/* ================= Прогноз по дорозі: радар DWD через Bright Sky ================= */
+// Розпаковує один кадр: base64 → zlib → сітка 16-бітних значень
+function inflate(b64) {
+  var bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  var stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Response(stream).arrayBuffer().then(function (buf) { return new Uint16Array(buf, 0, buf.byteLength >> 1); });
+}
+var slots = null, nowAt = null, nowT = 0, nowLoading = false, nowFail = 0, nowMsg = '', movingMode = false;
+function loadNowcast(f) {
+  if (typeof DecompressionStream === 'undefined') { nowMsg = 'Цей браузер не вміє розпаковувати дані радара.'; nowFail = Date.now() + 3600000; paintNow(); return; }
+  nowLoading = true;
+  var moving = f.hdg != null && f.spd > 3, t0 = Date.now();
+  // сітка має покрити дві години шляху, але не більше 200 км у кожен бік
+  var dist = Math.round(Math.min(200000, Math.max(25000, (moving ? f.spd * 7200 : 0) + 15000)));
+  var u = 'https://api.brightsky.dev/radar?lat=' + f.lat.toFixed(4) + '&lon=' + f.lon.toFixed(4) + '&distance=' + dist +
+    '&date=' + encodeURIComponent(new Date(t0).toISOString()) + '&last_date=' + encodeURIComponent(new Date(t0 + 7200000).toISOString()) + '&format=compressed';
+  fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status === 404 || r.status === 400 ? 'поза зоною' : 'HTTP ' + r.status); return r.json(); }).then(function (j) {
+    var frames = j.radar || [];
+    if (!frames.length) throw new Error('поза зоною');
+    return Promise.all(frames.map(function (fr) { return inflate(fr.precipitation_5); })).then(function (grids) {
+      var bb = j.bbox, n = grids[0].length, h, w;
+      if (bb && (bb[2] - bb[0] + 1) * (bb[3] - bb[1] + 1) === n) { h = bb[2] - bb[0] + 1; w = bb[3] - bb[1] + 1; }
+      else { w = h = Math.round(Math.sqrt(n)); if (w * h !== n) throw new Error('несподіваний розмір сітки'); }
+      // моя клітинка: сервер повертає її або в координатах вирізу, або всієї сітки — беремо варіант ближчий до центру вирізу
+      var cx = (w - 1) / 2, cy = (h - 1) / 2, mx = cx, my = cy, lp = j.latlon_position;
+      if (lp && typeof lp.x === 'number') {
+        var c = [[lp.x, lp.y]];
+        if (bb) c.push([lp.x - bb[1], lp.y - bb[0]]);
+        c = c.filter(function (q) { return q[0] >= 0 && q[0] < w && q[1] >= 0 && q[1] < h; })
+          .sort(function (a, b) { return Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy); });
+        if (c.length) { mx = c[0][0]; my = c[0][1]; }
+      }
+      // клітинка = 1 км; рядок 0 — північ. Невеликим поворотом сітки відносно півночі нехтуємо.
+      var dx = moving ? Math.sin(f.hdg * Math.PI / 180) * f.spd / 1000 : 0, dy = moving ? -Math.cos(f.hdg * Math.PI / 180) * f.spd / 1000 : 0;
+      slots = frames.map(function (fr, i) {
+        var t = Date.parse(fr.timestamp), dt = Math.max(0, (t - t0) / 1000);
+        var x = Math.round(mx + dx * dt), y = Math.round(my + dy * dt), best = -1;
+        for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) {
+          var xx = x + a, yy = y + b;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          var v = grids[i][yy * w + xx];
+          if (v > best) best = v;
+        }
+        return { t: t, v: best < 0 ? null : best };
+      }).filter(function (s) { return s.t >= t0 - 300000; });
+      movingMode = moving; nowAt = { lat: f.lat, lon: f.lon }; nowT = Date.now(); nowLoading = false; nowFail = 0; nowMsg = '';
+      paintNow();
+    });
+  }).catch(function (e) {
+    nowLoading = false; nowFail = Date.now();
+    nowMsg = e.message === 'поза зоною' ? 'Радар DWD покриває лише Німеччину та ближні околиці. Тут прогнозу по дорозі немає.' : 'Не вдалося отримати дані радара (' + e.message + '). Пробую ще.';
+    paintNow();
+  });
+}
+function paintNow() {
+  var H = $('head'), S = $('sub');
+  if (!slots) { H.className = ''; H.textContent = nowMsg || 'Завантажую…'; S.textContent = ''; drawBars(); return; }
+  var known = slots.filter(function (s) { return s.v != null; });
+  var span = known.length ? Math.round((known[known.length - 1].t - slots[0].t) / 60000) : 0;
+  var firstWet = -1, firstDry = -1, mx = 0;
+  known.forEach(function (s, i) { if (s.v >= WET) { if (firstWet < 0) firstWet = i; if (s.v > mx) mx = s.v; } });
+  var wetNow = known.length && known[0].v >= WET;
+  if (wetNow) for (var i = 1; i < known.length; i++) if (known[i].v < WET) { firstDry = i; break; }
+  var strength = mx >= 40 ? 'сильний' : mx >= 10 ? 'помірний' : 'слабкий';
+  var mins = function (i) { return Math.max(5, Math.round((known[i].t - Date.now()) / 300000) * 5); };
+  H.className = (wetNow || firstWet >= 0) ? 'wet' : '';
+  if (!known.length) H.textContent = 'Немає даних радара для цього місця.';
+  else if (firstWet < 0) H.textContent = 'Найближчі ' + (span >= 115 ? 'дві години' : span + ' хв') + ' без опадів';
+  else if (!wetNow) H.textContent = 'Опади приблизно за ' + mins(firstWet) + ' хв, ' + strength + ' дощ або сніг';
+  else if (firstDry > 0) H.textContent = 'Зараз опади, закінчаться приблизно за ' + mins(firstDry) + ' хв';
+  else H.textContent = 'Опади на всі найближчі ' + (span >= 115 ? 'дві години' : span + ' хв');
+  S.textContent = (movingMode ? 'По дорозі, якщо їхати тим самим курсом і швидкістю' : 'Для місця, де стоїть авто') + ' · оновлено о ' + hm(nowT) +
+    (span < 115 && movingMode ? ' · далі дорога виходить за межі сітки' : '');
+  drawBars();
+}
+function drawBars() {
+  var cv = $('bars'), r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  var g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+  g.clearRect(0, 0, r.width, r.height);
+  if (!slots || !slots.length) return;
+  var n = slots.length, gap = 3, bw = (r.width - gap * (n - 1)) / n, base = r.height - 18, top = 4, mx = 50;
+  slots.forEach(function (s) { if (s.v > mx) mx = s.v; });
+  slots.forEach(function (s, i) {
+    var x = i * (bw + gap);
+    if (s.v == null) { g.fillStyle = TTTheme.c('line'); g.fillRect(x, base - 3, bw, 3); return; }
+    var hgt = s.v >= WET ? Math.max(6, s.v / mx * (base - top)) : 3;
+    g.fillStyle = s.v >= WET ? TTTheme.c('info') : TTTheme.c('faint');
+    g.fillRect(x, base - hgt, bw, hgt);
+  });
+  g.fillStyle = TTTheme.c('dim'); g.font = '600 11px system-ui, sans-serif'; g.textBaseline = 'alphabetic';
+  [0, 30, 60, 90, 120].forEach(function (m) {
+    var i = Math.round(m / 5);
+    if (i >= n) return;
+    g.textAlign = i === 0 ? 'left' : 'center';
+    g.fillText(m ? '+' + m + ' хв' : 'зараз', i === 0 ? 0 : i * (bw + gap) + bw / 2, r.height - 3);
+  });
+}
+
+/* ================= Офіційні попередження DWD ================= */
+var alT = 0, alAt = null, alLoading = false, openId = null;
+function loadAlerts(f) {
+  alLoading = true;
+  fetch('https://api.brightsky.dev/alerts?lat=' + f.lat.toFixed(4) + '&lon=' + f.lon.toFixed(4)).then(function (r) {
+    if (!r.ok) throw new Error(r.status === 404 ? 'поза зоною' : 'HTTP ' + r.status); return r.json();
+  }).then(function (j) {
+    alLoading = false; alT = Date.now(); alAt = { lat: f.lat, lon: f.lon };
+    var list = (j.alerts || []).filter(function (a) { return a.status !== 'test'; }), box = $('alerts');
+    $('alTitle').textContent = 'Попередження DWD' + (j.location && j.location.name_short ? ' · ' + j.location.name_short : '');
+    box.innerHTML = '';
+    if (!list.length) { var n = document.createElement('div'); n.className = 'none'; n.textContent = j.location ? 'Офіційних попереджень для цього місця зараз немає.' : 'Попередження DWD є лише для Німеччини.'; box.appendChild(n); return; }
+    var rank = { extreme: 0, severe: 1, moderate: 2, minor: 3 };
+    list.sort(function (a, b) { return (rank[a.severity] == null ? 4 : rank[a.severity]) - (rank[b.severity] == null ? 4 : rank[b.severity]); });
+    list.forEach(function (a) {
+      var b = document.createElement('button'); b.className = 'al' + (a.severity === 'severe' || a.severity === 'extreme' ? ' sev' : '');
+      var t = document.createElement('b'); t.textContent = a.event_de || a.headline_de || 'Warnung';
+      var s = document.createElement('small');
+      s.textContent = (a.event_en ? a.event_en + ' · ' : '') + (a.onset ? 'з ' + hm(Date.parse(a.onset)) : '') + (a.expires ? ' до ' + hm(Date.parse(a.expires)) : '');
+      b.appendChild(t); b.appendChild(s);
+      if (openId === a.id) { var p = document.createElement('p'); p.textContent = [a.headline_de, a.description_de, a.instruction_de].filter(Boolean).join('\n\n'); b.appendChild(p); }
+      b.onclick = function () { openId = openId === a.id ? null : a.id; alT = 0; loadAlerts(Geo.last()); };
+      box.appendChild(b);
+    });
+  }).catch(function (e) {
+    alLoading = false; alT = Date.now() - 480000;
+    $('alerts').innerHTML = ''; var n = document.createElement('div'); n.className = 'none';
+    n.textContent = e.message === 'поза зоною' ? 'Попередження DWD є лише для Німеччини.' : 'Не вдалося отримати попередження (' + e.message + ').';
+    $('alerts').appendChild(n);
+  });
+}
+
+/* ================= Карта: плитки OpenStreetMap + радар RainViewer ================= */
+var zoom = 7, tiles = {}, frames = [], host = '', fi = -1, playing = null, rvT = 0;
+function loadFrames() {
+  rvT = Date.now();
+  fetch('https://api.rainviewer.com/public/weather-maps.json').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
+    host = j.host || 'https://tilecache.rainviewer.com';
+    frames = (j.radar && j.radar.past) || [];
+    if (!playing) fi = frames.length - 1;
+    drawMap();
+  }).catch(function () { $('frame').hidden = false; $('frame').textContent = 'Радар RainViewer недоступний'; });
+}
+function drawMap() {
+  var f = Geo.last();
+  if (!f) return;
+  var box = $('map'), W = box.clientWidth, H = box.clientHeight, n = Math.pow(2, zoom), lr = f.lat * Math.PI / 180;
+  var xt = (f.lon + 180) / 360 * n, yt = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
+  var x0 = Math.floor(xt - W / 512), x1 = Math.floor(xt + W / 512), y0 = Math.floor(yt - H / 512), y1 = Math.floor(yt + H / 512), need = {};
+  var fr = frames[fi];
+  for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) {
+    if (y < 0 || y >= n) continue;
+    var xx = ((x % n) + n) % n, pos = 'translate(' + Math.round((x - xt) * 256 + W / 2) + 'px,' + Math.round((y - yt) * 256 + H / 2) + 'px)';
+    var kb = 'b/' + zoom + '/' + x + '/' + y, b = tiles[kb];
+    if (!b) { b = tiles[kb] = document.createElement('img'); b.alt = ''; b.draggable = false; b.style.zIndex = 1; b.src = 'https://tile.openstreetmap.org/' + zoom + '/' + xx + '/' + y + '.png'; box.appendChild(b); }
+    b.style.transform = pos; need[kb] = 1;
+    if (fr) {
+      var kr = 'r/' + zoom + '/' + x + '/' + y, o = tiles[kr], src = host + fr.path + '/256/' + zoom + '/' + xx + '/' + y + '/2/1_1.png';
+      if (!o) { o = tiles[kr] = document.createElement('img'); o.alt = ''; o.draggable = false; o.className = 'r'; o.style.zIndex = 2; box.appendChild(o); }
+      if (o.dataset.src !== src) { o.dataset.src = src; o.src = src; }
+      o.style.transform = pos; need[kr] = 1;
+    }
+  }
+  Object.keys(tiles).forEach(function (k) { if (!need[k]) { tiles[k].remove(); delete tiles[k]; } });
+  $('me').hidden = false;
+  if (fr) { $('frame').hidden = false; $('frame').textContent = 'Радар о ' + hm(fr.time * 1000) + (fi === frames.length - 1 ? ' (останній)' : ''); }
+}
+$('play').onclick = function () {
+  if (playing) { clearInterval(playing); playing = null; this.textContent = '▶'; fi = frames.length - 1; drawMap(); return; }
+  if (frames.length < 2) return;
+  this.textContent = '■'; fi = 0; drawMap();
+  playing = setInterval(function () { fi = (fi + 1) % frames.length; drawMap(); }, 700);
+};
+// RainViewer на безкоштовному доступі віддає плитки лише до масштабу 7
+$('zin').onclick = function () { if (zoom < 7) { zoom++; drawMap(); } };
+$('zout').onclick = function () { if (zoom > 4) { zoom--; drawMap(); } };
+
+/* ================= Цикл ================= */
+function tick() {
+  var f = Geo.last(), now = Date.now();
+  if (!f) return;
+  $('st').className = 'stat on'; $('stTxt').textContent = 'GPS ±' + Math.round(f.acc) + ' м';
+  var moved = function (at, m) { return !at || Geo.hav(at.lat, at.lon, f.lat, f.lon) > m; };
+  if (!nowLoading && now - nowFail > 60000 && (now - nowT > 300000 || moved(nowAt, 5000))) loadNowcast(f);
+  if (!alLoading && (now - alT > 600000 || (alAt && moved(alAt, 10000)))) loadAlerts(f);
+  if (now - rvT > 300000) loadFrames();
+  if (!playing) drawMap();
+}
+Geo.onError(function (msg) { $('st').className = 'stat err'; $('stTxt').textContent = msg; });
+var first = true; Geo.on(function () { if (first) { first = false; tick(); } });
+Geo.start();
+setInterval(tick, 3000);
+window.addEventListener('resize', function () { drawMap(); drawBars(); });
+</script>
+</body>
+</html>

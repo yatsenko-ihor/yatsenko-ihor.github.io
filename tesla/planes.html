@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Літаки — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  .radar { position: relative; padding: 0; overflow: hidden; min-height: 0; }
+  #cv { width: 100%; height: 100%; display: block; }
+  .side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  #list { overflow-y: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+  .pl { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; margin-bottom: 8px; }
+  .pl .cs { font-size: 18px; font-weight: 700; width: 92px; flex: none; font-variant-numeric: tabular-nums; }
+  .pl .mid { flex: 1; min-width: 0; }
+  .pl .mid b { display: block; font-size: 15px; font-weight: 600; }
+  .pl .mid small { color: var(--dim); font-size: 13px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl .d { font-size: 16px; font-weight: 700; flex: none; font-variant-numeric: tabular-nums; }
+  #foot { color: var(--dim); font-size: 12px; line-height: 1.4; }
+  @media (max-width: 620px) { body { overflow: auto; } main { grid-template-columns: 1fr; height: auto; } .radar { height: 90vw; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Літаки над нами</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="card radar"><canvas id="cv"></canvas></div>
+  <div class="side">
+    <div id="list"><div class="msg">Чекаю на GPS…</div></div>
+    <div id="foot">Дані: The OpenSky Network, opensky-network.org. Без реєстрації дозволено 400 запитів на добу, тому оновлення раз на хвилину; між ними літаки рухаються за розрахунком.</div>
+  </div>
+</main>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var DLAT = 0.6, DLON = 0.95, RANGE = 60000, PERIOD = 60000;
+var planes = [], fetchT = 0, loading = false, failUntil = 0, msg = '';
+
+function load(f) {
+  loading = true;
+  var u = 'https://opensky-network.org/api/states/all?lamin=' + (f.lat - DLAT).toFixed(3) + '&lomin=' + (f.lon - DLON).toFixed(3) +
+    '&lamax=' + (f.lat + DLAT).toFixed(3) + '&lomax=' + (f.lon + DLON).toFixed(3);
+  fetch(u).then(function (r) {
+    if (r.status === 429) { var e = new Error('ліміт'); e.limit = true; throw e; }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function (j) {
+    var t = Date.now();
+    // вектор стану: 1 позивний, 2 країна, 5 довгота, 6 широта, 7 висота (м), 8 на землі, 9 швидкість (м/с), 10 курс, 11 набір/зниження (м/с), 13 геом. висота
+    planes = (j.states || []).filter(function (s) { return s[5] != null && s[6] != null && !s[8]; }).map(function (s) {
+      return { cs: String(s[1] || '').trim() || s[0], country: s[2] || '', lon: s[5], lat: s[6], alt: s[13] != null ? s[13] : s[7],
+        spd: s[9] || 0, trk: s[10], vr: s[11] || 0, t: t };
+    });
+    fetchT = t; loading = false; msg = '';
+  }).catch(function (e) {
+    loading = false;
+    if (e.limit) { failUntil = Date.now() + 3600000; msg = 'Добовий ліміт запитів OpenSky вичерпано. Спробуй пізніше.'; }
+    else { failUntil = Date.now() + 120000; msg = 'Не вдалося отримати дані (' + e.message + '). Пробую ще.'; }
+  });
+}
+// де літак зараз, якщо він летів прямо від останнього оновлення
+function now(p) {
+  if (p.trk == null || !p.spd) return p;
+  var dt = (Date.now() - p.t) / 1000, d = p.spd * dt, r = Math.PI / 180;
+  return { lat: p.lat + d * Math.cos(p.trk * r) / 111320, lon: p.lon + d * Math.sin(p.trk * r) / (111320 * Math.cos(p.lat * r)) };
+}
+function draw() {
+  var f = Geo.last(), cv = $('cv'), r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  if (!r.width) return;
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  var g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+  var cx = r.width / 2, cy = r.height / 2, R = Math.min(r.width, r.height) / 2 - 24;
+  g.strokeStyle = TTTheme.c('line'); g.lineWidth = 1.5;
+  [1 / 3, 2 / 3, 1].forEach(function (k) { g.beginPath(); g.arc(cx, cy, R * k, 0, 7); g.stroke(); });
+  var up = f && f.hdg != null && f.spd > 1.5 ? f.hdg : 0;
+  g.fillStyle = TTTheme.c('dim'); g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(up ? 'КУРС ↑' : 'ПІВНІЧ ↑', cx, cy - R - 12);
+  g.textAlign = 'left'; g.fillText('20 км', cx + 5, cy - R / 3 + 10); g.fillText('60 км', cx + 5, cy - R + 10);
+  g.fillStyle = TTTheme.c('text'); g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill();
+  if (!f) return;
+  planes.forEach(function (p) {
+    var q = now(p), dist = Geo.hav(f.lat, f.lon, q.lat, q.lon);
+    p.d = dist; p.b = Geo.bearing(f.lat, f.lon, q.lat, q.lon);
+    if (dist > RANGE) return;
+    var a = (p.b - up) * Math.PI / 180, x = cx + Math.sin(a) * R * dist / RANGE, y = cy - Math.cos(a) * R * dist / RANGE;
+    g.save(); g.translate(x, y); g.rotate(((p.trk || 0) - up) * Math.PI / 180);
+    g.fillStyle = TTTheme.c('accent'); g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill();
+    g.restore();
+    g.fillStyle = TTTheme.c('text'); g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'left';
+    g.fillText(p.cs, x + 11, y - 4);
+    g.fillStyle = TTTheme.c('dim'); g.font = '500 11px system-ui, sans-serif';
+    if (p.alt != null) g.fillText(Math.round(p.alt / 100) * 100 + ' м', x + 11, y + 9);
+  });
+}
+function wind(b) { return ['Пн', 'ПнСх', 'Сх', 'ПдСх', 'Пд', 'ПдЗх', 'Зх', 'ПнЗх'][Math.round(b / 45) % 8]; }
+function list() {
+  var box = $('list'), f = Geo.last();
+  if (!f) return;
+  var near = planes.filter(function (p) { return p.d != null && p.d <= RANGE; }).sort(function (a, b) { return a.d - b.d; });
+  box.innerHTML = '';
+  if (!near.length) {
+    var m = document.createElement('div'); m.className = 'msg';
+    m.textContent = msg || (fetchT ? 'У радіусі 60 км зараз нікого немає.' : 'Шукаю літаки…');
+    box.appendChild(m); return;
+  }
+  near.slice(0, 12).forEach(function (p) {
+    var r = document.createElement('div'); r.className = 'pl';
+    var cs = document.createElement('span'); cs.className = 'cs'; cs.textContent = p.cs;
+    var mid = document.createElement('div'); mid.className = 'mid';
+    var b = document.createElement('b');
+    b.textContent = (p.alt != null ? Math.round(p.alt / 100) * 100 + ' м' : 'висота невідома') + ' · ' + Math.round(p.spd * 3.6) + ' км/год' +
+      (p.vr > 2.5 ? ' · набирає' : p.vr < -2.5 ? ' · знижується' : '');
+    var s = document.createElement('small'); s.textContent = p.country + (p.trk != null ? ' · летить на ' + wind(p.trk) : '');
+    mid.appendChild(b); mid.appendChild(s);
+    var d = document.createElement('span'); d.className = 'd'; d.textContent = Geo.fmtDist(p.d);
+    r.appendChild(cs); r.appendChild(mid); r.appendChild(d);
+    box.appendChild(r);
+  });
+}
+function tick() {
+  var f = Geo.last(), t = Date.now();
+  if (!f) return;
+  var st = $('st');
+  if (msg) { st.className = 'stat err'; $('stTxt').textContent = 'Немає даних'; }
+  else if (fetchT) { st.className = 'stat on'; $('stTxt').textContent = 'Оновлено ' + Math.round((t - fetchT) / 1000) + ' с тому'; }
+  else { st.className = 'stat connecting'; $('stTxt').textContent = 'Завантажую…'; }
+  // запити лише поки сторінка на екрані: добовий ліміт невеликий
+  if (!loading && document.visibilityState === 'visible' && t > failUntil && t - fetchT > PERIOD) load(f);
+  draw(); list();
+}
+Geo.onError(function (m) { $('st').className = 'stat err'; $('stTxt').textContent = m; });
+var first = true; Geo.on(function () { if (first) { first = false; tick(); } });
+Geo.start();
+setInterval(tick, 2000);
+window.addEventListener('resize', draw);
+</script>
+</body>
+</html>

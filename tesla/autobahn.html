@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Автобан — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: flex; flex-direction: column; padding: 14px; gap: 10px; height: calc(100% - 60px); }
+  .bar { display: flex; gap: 10px; align-items: center; }
+  #road { width: 110px; height: 48px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font-size: 20px; font-weight: 700; text-transform: uppercase; text-align: center; flex: none; }
+  .bar .btn { min-height: 48px; }
+  .bar .seg { flex: 1; }
+  #auto { flex: none; }
+  #list { overflow-y: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+  .ev { width: 100%; text-align: left; display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--warn); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
+  .ev.closure { border-left-color: var(--rec); }
+  .ev.charge { border-left-color: var(--accent); }
+  .ev .arrow { width: 28px; flex: none; text-align: center; font-size: 22px; color: var(--accent); display: inline-block; margin-top: 2px; }
+  .ev .txt { flex: 1; min-width: 0; }
+  .ev .kind { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); }
+  .ev b { display: block; font-size: 16px; line-height: 1.25; }
+  .ev small { color: var(--dim); font-size: 13px; display: block; }
+  .ev p { font-size: 14px; line-height: 1.45; margin: 6px 0 0; white-space: pre-wrap; }
+  .ev .d { font-size: 17px; font-weight: 700; flex: none; font-variant-numeric: tabular-nums; }
+  #foot { color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Автобан</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="bar">
+    <input type="text" id="road" placeholder="A5" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Номер автобану">
+    <button class="btn sel" id="auto">Авто</button>
+    <div class="seg">
+      <button class="btn sel" data-f="ahead">Попереду</button>
+      <button class="btn" data-f="all">Уся траса</button>
+      <button class="btn" data-f="charge">Зарядки</button>
+    </div>
+  </div>
+  <div id="list"><div class="msg">Чекаю на GPS…</div></div>
+  <div id="foot">Дані: Die Autobahn GmbH des Bundes (verkehr.autobahn.de), описи німецькою. Номер траси визначається за картою OpenStreetMap.</div>
+</main>
+
+<script src="trips.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var API = 'https://verkehr.autobahn.de/o/autobahn/';
+var OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+var KIND = { roadworks: 'Ремонт', warning: 'Попередження', closure: 'Перекриття', electric_charging_station: 'Зарядка' };
+var road = '', auto = true, filter = 'ahead', data = {}, loadedRoad = '', loadT = 0, loading = false, err = '', openId = null;
+var detT = 0, detAt = null, detecting = false, ep = 0;
+
+/* ---------- на якому я автобані: найближча дорога з номером A… ---------- */
+function detect(f) {
+  detecting = true; detT = Date.now(); detAt = { lat: f.lat, lon: f.lon };
+  var q = '[out:json][timeout:15];way(around:120,' + f.lat.toFixed(5) + ',' + f.lon.toFixed(5) + ')[highway~"^motorway"][ref];out tags 5;';
+  fetch(OVERPASS[ep], { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (j) {
+      detecting = false;
+      var ref = '';
+      (j.elements || []).some(function (w) {
+        var m = /\bA\s?(\d{1,3})\b/.exec((w.tags && w.tags.ref) || '');
+        if (m) { ref = 'A' + m[1]; return true; }
+        return false;
+      });
+      if (auto && ref && ref !== road) { road = ref; $('road').value = ref; data = {}; loadedRoad = ''; }
+      if (auto && !ref && !road) err = 'Поруч немає автобану. Введи номер траси вручну, напр. A5.';
+      render();
+    }).catch(function () { detecting = false; ep = (ep + 1) % OVERPASS.length; });
+}
+
+/* ---------- події на трасі ---------- */
+function items(j, type) {
+  var arr = j && j[type];
+  if (!Array.isArray(arr)) { arr = []; Object.keys(j || {}).forEach(function (k) { if (Array.isArray(j[k])) arr = j[k]; }); }
+  return arr.map(function (e) {
+    var c = e.coordinate || {}, lat = parseFloat(c.lat), lon = parseFloat(c.long != null ? c.long : c.lon);
+    if (isNaN(lat) || isNaN(lon)) return null;
+    return { id: type + ':' + (e.identifier || lat + ',' + lon), type: type, title: String(e.title || '').trim(), sub: String(e.subtitle || '').trim(),
+      desc: (Array.isArray(e.description) ? e.description : []).filter(Boolean).join('\n'), lat: lat, lon: lon,
+      blocked: String(e.isBlocked) === 'true', future: e.future === true || String(e.future) === 'true' };
+  }).filter(Boolean);
+}
+function load() {
+  if (!road) return;
+  loading = true; err = '';
+  var want = road, types = ['roadworks', 'warning', 'closure', 'electric_charging_station'];
+  Promise.all(types.map(function (t) {
+    return fetch(API + want + '/services/' + t).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) { return items(j, t); });
+  })).then(function (res) {
+    if (want !== road) return;
+    data = {}; types.forEach(function (t, i) { data[t] = res[i]; });
+    loadedRoad = want; loadT = Date.now(); loading = false; render();
+  }).catch(function (e) {
+    loading = false; loadT = Date.now() - 240000;
+    // TypeError без статусу в браузері означає мережу або заборону запитів з інших сайтів (CORS)
+    err = e instanceof TypeError ? 'Сервіс Autobahn не відповів браузеру: немає мережі або він не дозволяє запити з вебсторінок.' : 'Не вдалося отримати дані для ' + want + ' (' + e.message + ').';
+    render();
+  });
+}
+function note(t) { var m = document.createElement('div'); m.className = 'msg'; m.textContent = t; $('list').innerHTML = ''; $('list').appendChild(m); }
+function render() {
+  var f = Geo.last(), box = $('list');
+  if (!f) return;
+  if (!road) { note(err || (detecting ? 'Визначаю трасу…' : 'Введи номер автобану, напр. A5, або ввімкни «Авто».')); return; }
+  if (loadedRoad !== road) { note(err || 'Завантажую події на ' + road + '…'); return; }
+  var moving = f.hdg != null && f.spd > 3, list;
+  if (filter === 'charge') list = data.electric_charging_station.slice();
+  else list = data.closure.concat(data.warning, data.roadworks).filter(function (e) { return !e.future; });
+  list.forEach(function (e) { e.d = Geo.hav(f.lat, f.lon, e.lat, e.lon); e.b = Geo.bearing(f.lat, f.lon, e.lat, e.lon); });
+  if (filter === 'ahead') list = list.filter(function (e) {
+    if (e.d > 150000) return false;
+    if (!moving) return true;
+    var rel = Math.abs(((e.b - f.hdg) % 360 + 540) % 360 - 180);
+    return rel <= 75;
+  });
+  list.sort(function (a, b) { return a.d - b.d; });
+  if (!list.length) {
+    note(filter === 'charge' ? 'На ' + road + ' зарядок у даних немає.' : filter === 'ahead'
+      ? 'Попереду на ' + road + ' у межах 150 км подій немає.' + (moving ? '' : ' Напрямок визначиться, коли поїдеш.') : 'На ' + road + ' зараз подій немає.');
+    return;
+  }
+  box.innerHTML = '';
+  list.slice(0, 40).forEach(function (e) {
+    var b = document.createElement('button');
+    b.className = 'ev ' + (e.type === 'closure' ? 'closure' : e.type === 'electric_charging_station' ? 'charge' : '');
+    var a = document.createElement('span'); a.className = 'arrow'; a.textContent = '↑'; a.style.transform = 'rotate(' + Math.round(moving ? e.b - f.hdg : e.b) + 'deg)';
+    var t = document.createElement('div'); t.className = 'txt';
+    var k = document.createElement('div'); k.className = 'kind'; k.textContent = KIND[e.type] + (e.blocked ? ' · дорогу закрито' : '');
+    var n = document.createElement('b'); n.textContent = e.title || road;
+    var s = document.createElement('small'); s.textContent = e.sub;
+    t.appendChild(k); t.appendChild(n); if (e.sub) t.appendChild(s);
+    if (openId === e.id) {
+      if (e.desc) { var p = document.createElement('p'); p.textContent = e.desc; t.appendChild(p); }
+      var go = document.createElement('span'); go.className = 'btn'; go.style.cssText = 'margin-top:8px;min-height:40px;font-size:14px'; go.textContent = NavSend.label();
+      go.onclick = function (ev) { ev.stopPropagation(); NavSend.go({ title: e.title || road, lat: e.lat, lon: e.lon }); };
+      t.appendChild(go);
+    }
+    var d = document.createElement('span'); d.className = 'd'; d.textContent = Geo.fmtDist(e.d);
+    b.appendChild(a); b.appendChild(t); b.appendChild(d);
+    b.onclick = function () { openId = openId === e.id ? null : e.id; render(); };
+    box.appendChild(b);
+  });
+}
+function tick() {
+  var f = Geo.last(), t = Date.now();
+  if (!f) return;
+  $('st').className = 'stat ' + (loadedRoad === road && road ? 'on' : err ? 'err' : 'connecting');
+  $('stTxt').textContent = road ? road + (loadedRoad === road ? ' · оновлено ' + Math.max(0, Math.round((t - loadT) / 60000)) + ' хв тому' : '') : 'Траса не визначена';
+  if (auto && !detecting && (t - detT > 120000 || !detAt || Geo.hav(detAt.lat, detAt.lon, f.lat, f.lon) > 3000)) detect(f);
+  if (road && !loading && (loadedRoad !== road ? t - loadT > 20000 || !err : t - loadT > 300000)) load();
+  if (!document.getElementById('navPop') && openId == null) render();
+}
+$('road').oninput = function () {
+  var v = this.value.toUpperCase().replace(/[^A0-9]/g, '');
+  this.value = v;
+  if (/^A\d{1,3}$/.test(v)) { auto = false; $('auto').classList.remove('sel'); road = v; data = {}; loadedRoad = ''; loadT = 0; err = ''; openId = null; tick(); }
+};
+$('auto').onclick = function () { auto = !auto; this.classList.toggle('sel', auto); if (auto) { detT = 0; tick(); } };
+Array.prototype.forEach.call(document.querySelectorAll('[data-f]'), function (b) {
+  b.onclick = function () {
+    filter = b.dataset.f; openId = null;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-f]'), function (x) { x.classList.toggle('sel', x === b); });
+    render();
+  };
+});
+Geo.onError(function (m) { if (!Geo.last()) note(m); });
+var first = true; Geo.on(function () { if (first) { first = false; tick(); } });
+Geo.start();
+CarLink.start('autobahn');
+setInterval(tick, 3000);
+</script>
+</body>
+</html>
