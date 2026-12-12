@@ -43,6 +43,11 @@
 <div id="nopair" hidden>Цей телефон ще не в парі з авто.<br>На екрані авто відкрий Тулбокс → «Телефон» і відскануй QR-код.</div>
 
 <main id="app">
+  <section id="fromCar" hidden>
+    <h2>З авто</h2>
+    <div id="places"></div>
+  </section>
+
   <section>
     <h2>Надіслати в авто</h2>
     <textarea id="txt" placeholder="Текст, адреса або посилання"></textarea>
@@ -136,6 +141,34 @@ function onData(m) {
   else if (m.t === 'ack') { $('sendNote').textContent = 'Надіслано ✓'; $('txt').value = ''; }
   else if (m.t === 'trips') renderTrips(m.list || []);
   else if (m.t === 'gpx') gotGpx(m);
+  else if (m.t === 'place') gotPlace(m);
+}
+
+/* ---------- місця, надіслані з авто ---------- */
+function loadPlaces() { try { return JSON.parse(localStorage.getItem('tt-from-car')) || []; } catch (e) { return []; } }
+function renderPlaces() {
+  var l = loadPlaces(), box = $('places');
+  $('fromCar').hidden = !l.length;
+  box.innerHTML = '';
+  l.forEach(function (pl) {
+    var row = document.createElement('div'); row.className = 'trip';
+    var d = document.createElement('div'), b = document.createElement('b'), sm = document.createElement('small');
+    b.textContent = pl.title; sm.textContent = pl.lat.toFixed(5) + ', ' + pl.lon.toFixed(5);
+    d.appendChild(b); d.appendChild(sm); row.appendChild(d);
+    var a = document.createElement('a'); a.className = 'btn main'; a.textContent = 'На карті'; a.target = '_blank'; a.rel = 'noopener';
+    a.href = 'https://www.google.com/maps/search/?api=1&query=' + pl.lat.toFixed(6) + ',' + pl.lon.toFixed(6);
+    row.appendChild(a);
+    box.appendChild(row);
+  });
+}
+function gotPlace(m) {
+  if (typeof m.lat !== 'number' || typeof m.lon !== 'number') return;
+  var l = loadPlaces().filter(function (x) { return x.title !== m.title; });
+  l.unshift({ title: String(m.title || 'Місце').slice(0, 120), lat: m.lat, lon: m.lon });
+  try { localStorage.setItem('tt-from-car', JSON.stringify(l.slice(0, 8))); } catch (e) {}
+  renderPlaces();
+  window.scrollTo(0, 0);
+  if (alive) conn.send({ t: 'place-ok', title: m.title });
 }
 function say(why) { if (!alive) { $('why').textContent = why; return false; } return true; }
 
@@ -244,6 +277,7 @@ document.addEventListener('visibilitychange', function () {
   if (!alive && carId) connect();
   if (sensing && 'wakeLock' in navigator) navigator.wakeLock.request('screen').then(function (l) { wl = l; }).catch(function () {});
 });
+renderPlaces();
 if (!carId) { $('nopair').hidden = false; $('app').hidden = true; $('st').hidden = true; }
 else if (!window.Peer || !window.RTCPeerConnection) setSt('off', 'Цей браузер не підтримує WebRTC.');
 else connect();

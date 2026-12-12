@@ -1,5 +1,5 @@
 // Tesla Toolbox: спершу мережа (щоб оновлення приходили одразу), без мережі — кеш.
-var CACHE = 'tesla-toolbox-v6';
+var CACHE = 'tesla-toolbox-v7';
 var SHELL = ['./', 'index.html', 'drive.html', 'link.html', 'gmeter.html', 'phone.html', 'guide.html', 'limit.html', 'zones.html', 'share.html', 'where.html', 'viz.html',
   'common.css', 'trips.js', 'car-link.js', 'geo.js', 'zones.js', 'share.js', 'diag.js',
   'vendor/peerjs.min.js', 'vendor/qrcode.js', 'manifest.webmanifest', 'icon.svg'];
@@ -10,12 +10,32 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== IMG; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
+var IMG = 'tesla-toolbox-img-v1', IMG_MAX = 150;
+
+// Фото з Вікіпедії: спершу кеш, потім мережа. Зберігаємо лише CORS-відповіді (непрозорі займають забагато квоти).
+function image(req) {
+  return caches.open(IMG).then(function (c) {
+    return c.match(req.url).then(function (hit) {
+      if (hit) return hit;
+      return fetch(req).then(function (res) {
+        if (res.ok && res.type === 'cors') {
+          c.put(req.url, res.clone()).then(function () { return c.keys(); }).then(function (keys) {
+            for (var i = 0; i < keys.length - IMG_MAX; i++) c.delete(keys[i]);
+          });
+        }
+        return res;
+      });
+    });
+  });
+}
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
+  if (req.method === 'GET' && new URL(req.url).hostname === 'upload.wikimedia.org') { e.respondWith(image(req)); return; }
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(new Promise(function (resolve) {
     var settled = false;

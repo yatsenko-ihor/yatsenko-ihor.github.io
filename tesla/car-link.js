@@ -5,7 +5,7 @@ var CarLink = (function () {
   'use strict';
   var ID_KEY = 'tt-car-id', INBOX_KEY = 'tt-inbox';
   var peer = null, conns = [], page = '', state = 'connecting', retry = null, lastErr = '';
-  var listeners = { status: [], inbox: [], motion: [] };
+  var listeners = { status: [], inbox: [], motion: [], msg: [] };
 
   function rand(n) {
     var a = new Uint8Array(n), s = '', al = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -69,6 +69,8 @@ var CarLink = (function () {
       });
     } else if (m.t === 'motion') {
       emit('motion', m);
+    } else {
+      emit('msg', m);
     }
   }
 
@@ -112,6 +114,11 @@ var CarLink = (function () {
     },
     on: function (k, f) { listeners[k].push(f); },
     state: function () { return state; },
+    connected: function () { return conns.length > 0; },
+    send: function (m) {
+      conns.forEach(function (c) { try { c.send(m); } catch (e) {} });
+      return conns.length > 0;
+    },
     debug: function () {
       return { code: carId().slice(-4), open: !!(peer && peer.open), lastErr: lastErr, conns: conns.length, state: state };
     },
