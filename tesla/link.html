@@ -27,6 +27,7 @@
 <nav class="top">
   <a class="home" href="./">← Тулбокс</a>
   <h1>Телефон</h1>
+  <button class="btn" id="diagBtn" style="min-height:44px">Діагностика</button>
   <span id="st" class="stat connecting"><i></i><span id="stTxt">З'єднуюсь…</span></span>
 </nav>
 <main>
@@ -43,6 +44,7 @@
 <script src="trips.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
+<script src="diag.js"></script>
 <script src="car-link.js"></script>
 <script>
 'use strict';
@@ -98,6 +100,14 @@ $('qr').dataset.url = CarLink.phoneUrl();
 CarLink.on('status', function (s) { $('st').className = 'stat ' + s; $('stTxt').textContent = CarLink.label(s); });
 CarLink.on('inbox', render);
 render(CarLink.inbox());
+Diag.setup({ role: 'car', button: $('diagBtn'), info: function () {
+  var d = CarLink.debug();
+  return { peerOpen: d.open, conns: d.conns, lines: [
+    ['ІНФО', 'Код авто: …' + d.code],
+    [d.open ? 'OK' : 'ПОМИЛКА', 'Реєстрація авто на сервері: ' + (d.open ? 'активна' : 'немає' + (d.lastErr ? ' (' + d.lastErr + ')' : ''))],
+    ['ІНФО', 'Підключених телефонів: ' + d.conns]
+  ] };
+} });
 CarLink.start('link');
 </script>
 </body>

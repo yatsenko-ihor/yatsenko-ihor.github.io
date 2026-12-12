@@ -11,6 +11,7 @@
   body { font-size: 17px; }
   header { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); padding: 14px 16px; z-index: 2; }
   header h1 { font-size: 19px; margin: 0 0 6px; }
+  #diagBtn { position: absolute; right: 16px; top: 12px; width: auto; min-height: 44px; }
   #why { color: var(--dim); font-size: 14px; margin-top: 4px; }
   #why:empty { display: none; }
   main { padding: 16px; max-width: 560px; margin: 0 auto; }
@@ -34,6 +35,7 @@
 <body>
 <header>
   <h1>Tesla Toolbox</h1>
+  <button class="btn" id="diagBtn">Діагностика</button>
   <span id="st" class="stat connecting"><i></i><span id="stTxt">З'єднуюсь…</span></span>
   <div id="why"></div>
 </header>
@@ -63,6 +65,7 @@
 </main>
 
 <script src="vendor/peerjs.min.js"></script>
+<script src="diag.js"></script>
 <script>
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
@@ -97,15 +100,17 @@ function lost(why) {
 }
 function dial() {
   if (conn) { try { conn.close(); } catch (e) {} }
+  Diag.log('набираю авто …' + carId.slice(-4));
   var c = conn = peer.connect(carId, { reliable: true });
-  c.on('open', function () { if (c !== conn) return; alive = true; clearTimeout(rt); setSt('on'); });
+  c.on('open', function () { Diag.log('канал відкрито'); if (c !== conn) return; alive = true; clearTimeout(rt); setSt('on'); });
   c.on('iceStateChanged', function (st) {
+    Diag.log('канал ICE: ' + st);
     if (c !== conn || alive) return;
     if (st === 'failed') lost('Сервер бачить авто, але прямий канал не встановився (ICE failed). Спробуй іншу мережу на телефоні.');
     else $('why').textContent = 'Авто знайдено, встановлюю канал (' + st + ')…';
   });
   c.on('data', onData);
-  c.on('close', function () { if (c === conn) lost('З\'єднання закрито. Пробую ще раз…'); });
+  c.on('close', function () { Diag.log('канал закрито'); if (c === conn) lost('З\'єднання закрито. Пробую ще раз…'); });
   c.on('error', function () { if (c === conn) lost('Помилка з\'єднання. Пробую ще раз…'); });
 }
 function connect() {
@@ -115,8 +120,9 @@ function connect() {
   if (peer && !peer.destroyed && !peer.disconnected) { dial(); schedule(20000); return; }
   if (peer) { try { peer.destroy(); } catch (e) {} }
   var p = peer = new Peer(sigOpts());
-  p.on('open', function () { if (p === peer) { $('why').textContent = 'Сервер на зв\'язку, шукаю авто…'; dial(); schedule(20000); } });
+  p.on('open', function () { Diag.log('сервер: підключено'); if (p === peer) { $('why').textContent = 'Сервер на зв\'язку, шукаю авто…'; dial(); schedule(20000); } });
   p.on('error', function (e) {
+    Diag.log('помилка: ' + e.type);
     if (p !== peer) return;
     lost(e.type === 'peer-unavailable' ? 'Авто не на зв\'язку. Відкрий Тулбокс на екрані авто.' : 'Немає зв\'язку (' + e.type + ')');
   });
@@ -224,6 +230,13 @@ $('sens').onclick = function () {
     }).catch(function (e) { $('sVal').textContent = String(e); });
   } else sensorOn();
 };
+
+Diag.setup({ role: 'phone', button: $('diagBtn'), target: carId, info: function () {
+  return { peerOpen: !!(peer && peer.open), lines: [
+    ['ІНФО', 'Код авто, який памʼятає телефон: ' + (carId ? '…' + carId.slice(-4) : 'немає')],
+    [alive ? 'OK' : 'УВАГА', 'Основне зʼєднання сторінки з авто: ' + (alive ? 'відкрите' : 'не відкрите')]
+  ] };
+} });
 
 /* ---------- старт ---------- */
 document.addEventListener('visibilitychange', function () {

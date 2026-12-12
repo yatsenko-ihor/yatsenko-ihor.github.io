@@ -28,6 +28,7 @@ var CarLink = (function () {
   function sigQuery() { var m = /[?&](sig=[^&#]+)/.exec(location.search); return m ? '?' + m[1] : ''; }
   function phoneUrl() { return new URL('phone.html' + sigQuery() + '#' + carId(), location.href).href; }
 
+  function dlog(t) { if (window.Diag) Diag.log(t); }
   function emit(k, v) { listeners[k].forEach(function (f) { try { f(v); } catch (e) { console.error(e); } }); }
   function setState(s) { state = s; emit('status', s); }
   function inbox() { try { return JSON.parse(localStorage.getItem(INBOX_KEY)) || []; } catch (e) { return []; } }
@@ -77,14 +78,17 @@ var CarLink = (function () {
     conns = [];
     setState('connecting');
     var p = peer = new Peer(carId(), sigOpts());
-    p.on('open', function () { if (p === peer) setState(conns.length ? 'on' : 'wait'); });
+    p.on('open', function () { dlog('сервер: зареєстровано'); if (p === peer) setState(conns.length ? 'on' : 'wait'); });
     p.on('connection', function (c) {
-      c.on('open', function () { conns.push(c); c.send({ t: 'hello', page: page }); setState('on'); });
+      dlog('вхідне з\'єднання від телефона');
+      c.on('iceStateChanged', function (st) { dlog('канал ICE: ' + st); });
+      c.on('open', function () { dlog('канал відкрито'); conns.push(c); c.send({ t: 'hello', page: page }); setState('on'); });
       c.on('data', function (m) { onData(c, m); });
-      c.on('close', function () { drop(c); });
-      c.on('error', function () { drop(c); });
+      c.on('close', function () { dlog('канал закрито'); drop(c); });
+      c.on('error', function (e) { dlog('помилка каналу: ' + (e && e.type || e)); drop(c); });
     });
     p.on('disconnected', function () {
+      dlog('сервер: з\'єднання втрачено');
       if (p !== peer) return;
       if (!conns.length) setState('err');
       retry = setTimeout(function () {
@@ -93,6 +97,7 @@ var CarLink = (function () {
       }, 3000);
     });
     p.on('error', function (e) {
+      dlog('помилка: ' + e.type);
       if (p !== peer) return;
       var fatal = ['unavailable-id', 'network', 'server-error', 'socket-error', 'socket-closed'].indexOf(e.type) >= 0;
       if (fatal) { lastErr = e.type; setState('err'); clearTimeout(retry); retry = setTimeout(connect, 4000); }
@@ -107,6 +112,9 @@ var CarLink = (function () {
     },
     on: function (k, f) { listeners[k].push(f); },
     state: function () { return state; },
+    debug: function () {
+      return { code: carId().slice(-4), open: !!(peer && peer.open), lastErr: lastErr, conns: conns.length, state: state };
+    },
     phoneUrl: phoneUrl,
     inbox: inbox,
     saveInbox: saveInbox,
