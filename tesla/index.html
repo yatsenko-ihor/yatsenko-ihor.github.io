@@ -20,6 +20,10 @@
   .app svg { width: 38px; height: 38px; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .app svg text { fill: var(--accent); stroke: none; font: 700 9px system-ui, sans-serif; }
   .app:active { background: #232834; }
+  .app .ofl { position: absolute; top: 8px; right: 9px; line-height: 0; }
+  .app .ofl svg, .legend svg { width: 15px; height: 15px; stroke: var(--dim); stroke-width: 2; }
+  .legend { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; margin: 18px 4px 4px; }
+  .legend svg { fill: none; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .app.soon { color: var(--dim); }
   .app.soon svg { stroke: #566074; }
   .app.soon svg text { fill: #566074; }
@@ -41,28 +45,28 @@
 <main>
   <h2>Їзда</h2>
   <div class="grid">
-    <a class="app" href="drive.html"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.3"/></svg><span>Панель</span></a>
+    <a class="app" href="drive.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.3"/></svg><span>Панель</span></a>
     <a class="app" href="limit.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><text x="12" y="15.2" text-anchor="middle">50</text></svg><span>Ліміт швидкості</span></a>
-    <a class="app" href="accel.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 3h5M12 3v3M18.5 7.5l1.3-1.3"/></svg><span>Заміри розгону</span></a>
+    <a class="app" href="accel.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 3h5M12 3v3M18.5 7.5l1.3-1.3"/></svg><span>Заміри розгону</span></a>
     <a class="app" href="gmeter.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="14.5" cy="9.5" r="1.2"/></svg><span>G-метр</span></a>
     <a class="app" href="guide.html"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Гід по дорозі</span></a>
     <a class="app" href="weather.html"><svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/></svg><span>Погода по дорозі</span></a>
     <a class="app" href="chargers.html"><svg viewBox="0 0 24 24"><path d="M13 2.5L5.5 13.5h6l-1 8 7.5-11h-6z"/></svg><span>Зарядки поруч</span></a>
-    <a class="app" href="zones.html"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Геозони</span></a>
+    <a class="app" href="zones.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Геозони</span></a>
   </div>
 
   <h2>Стоянка і зарядка</h2>
   <div class="grid">
     <a class="app" href="radio.html"><svg viewBox="0 0 24 24"><rect x="3" y="8.5" width="18" height="12" rx="2.5"/><path d="M7 8.5l9-5.5"/><circle cx="8.5" cy="14.5" r="2.6"/><path d="M14.5 13h3.5M14.5 16h3.5"/></svg><span>Радіо</span></a>
-    <a class="app" href="board.html"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 21h7M12 17v4M7 9h10M7 12.5h6"/></svg><span>Табло</span></a>
-    <a class="app" href="park.html"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M9.5 17V7.5h3.3a3 3 0 0 1 0 6H9.5"/></svg><span>Паркування</span></a>
-    <a class="app" href="viz.html"><svg viewBox="0 0 24 24"><path d="M5 20v-6M9.7 20V8M14.3 20V4M19 20v-9"/></svg><span>Візуалізатор</span></a>
+    <a class="app" href="board.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 21h7M12 17v4M7 9h10M7 12.5h6"/></svg><span>Табло</span></a>
+    <a class="app" href="park.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M9.5 17V7.5h3.3a3 3 0 0 1 0 6H9.5"/></svg><span>Паркування</span></a>
+    <a class="app" href="viz.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M5 20v-6M9.7 20V8M14.3 20V4M19 20v-9"/></svg><span>Візуалізатор</span></a>
   </div>
 
   <h2>Пасажири</h2>
   <div class="grid">
-    <a class="app" href="arrive.html"><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4.5h12l-2.8 3.8L17 12H5"/></svg><span>Скоро приїдемо</span></a>
-    <a class="app" href="ttt.html"><svg viewBox="0 0 24 24"><path d="M9 3.5v17M15 3.5v17M3.5 9h17M3.5 15h17"/></svg><span>Хрестики-нулики</span></a>
+    <a class="app" href="arrive.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4.5h12l-2.8 3.8L17 12H5"/></svg><span>Скоро приїдемо</span></a>
+    <a class="app" href="ttt.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M9 3.5v17M15 3.5v17M3.5 9h17M3.5 15h17"/></svg><span>Хрестики-нулики</span></a>
   </div>
 
   <h2>Зв'язок</h2>
@@ -81,6 +85,7 @@
     <div class="app soon"><em>скоро</em><svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="15.5" cy="11.5" r=".9"/><circle cx="18" cy="13.5" r=".9"/></svg><span>Ігри</span></div>
     <div class="app soon"><em>скоро</em><svg viewBox="0 0 24 24"><path d="M12 21v-9"/><rect x="8" y="3" width="8" height="6" rx="1"/><path d="M7 9h10v2a5 5 0 0 1-10 0z"/><path d="M10.5 5.5v1M13.5 5.5v1"/></svg><span>USB-залізо</span></div>
   </div>
+  <div class="legend"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg><span>працює без інтернету (після першого відкриття тулбокса з мережею)</span></div>
 </main>
 
 <script src="trips.js"></script>
