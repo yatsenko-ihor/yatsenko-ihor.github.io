@@ -38,6 +38,10 @@
   <button class="btn" id="diagBtn">Діагностика</button>
   <span id="st" class="stat connecting"><i></i><span id="stTxt">З'єднуюсь…</span></span>
   <div id="why"></div>
+  <div id="directBox" hidden>
+    <button class="btn" id="direct" style="margin-top:10px">Прямий режим</button>
+    <p class="note" id="directNote">Для випадку, коли авто сидить на Wi-Fi цього телефона. Попросить доступ до мікрофона: звук не записується, дозвіл лише відкриває браузеру адреси локальної мережі.</p>
+  </div>
 </header>
 
 <div id="nopair" hidden>Цей телефон ще не в парі з авто.<br>На екрані авто відкрий Тулбокс → «Телефон» і відскануй QR-код.</div>
@@ -100,6 +104,7 @@ function setSt(s, why) {
 function schedule(ms) { clearTimeout(rt); rt = setTimeout(connect, ms || 3000); }
 function lost(why) {
   if (alive) { alive = false; }
+  $('directBox').hidden = false;
   setSt('off', why);
   schedule();
 }
@@ -107,7 +112,7 @@ function dial() {
   if (conn) { try { conn.close(); } catch (e) {} }
   Diag.log('набираю авто …' + carId.slice(-4));
   var c = conn = peer.connect(carId, { reliable: true });
-  c.on('open', function () { Diag.log('канал відкрито'); if (c !== conn) return; alive = true; clearTimeout(rt); setSt('on'); });
+  c.on('open', function () { Diag.log('канал відкрито'); if (c !== conn) return; alive = true; clearTimeout(rt); setSt('on'); $('directBox').hidden = true; stopMic(); });
   c.on('iceStateChanged', function (st) {
     Diag.log('канал ICE: ' + st);
     if (c !== conn || alive) return;
@@ -133,6 +138,28 @@ function connect() {
   });
   p.on('disconnected', function () { if (p === peer && !alive) lost('Немає зв\'язку із сервером'); });
 }
+
+/* ---------- прямий режим: з дозволом на мікрофон Safari віддає справжні адреси замість прихованих ---------- */
+var micStream = null;
+function stopMic() { if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); micStream = null; } }
+$('direct').onclick = function () {
+  var b = this;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('directNote').textContent = 'Цей браузер не дає доступу до мікрофона.'; return; }
+  b.textContent = 'Чекаю на дозвіл…';
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+    stopMic(); micStream = s;
+    Diag.log('прямий режим: дозвіл отримано, перепідключаюсь');
+    b.textContent = 'Прямий режим: з\'єднуюсь…';
+    if (peer) { try { peer.destroy(); } catch (e) {} }
+    peer = null; alive = false;
+    connect();
+    setTimeout(function () { stopMic(); b.textContent = 'Прямий режим'; }, 45000);
+  }).catch(function (e) {
+    Diag.log('прямий режим: ' + e.name);
+    b.textContent = 'Прямий режим';
+    $('directNote').textContent = 'Без дозволу на мікрофон прямий режим не працює (' + e.name + ').';
+  });
+};
 
 /* ---------- повідомлення від авто ---------- */
 function onData(m) {

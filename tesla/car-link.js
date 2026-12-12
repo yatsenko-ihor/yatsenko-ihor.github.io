@@ -115,6 +115,7 @@ var CarLink = (function () {
     on: function (k, f) { listeners[k].push(f); },
     state: function () { return state; },
     connected: function () { return conns.length > 0; },
+    restart: function () { if (window.Peer && window.RTCPeerConnection) connect(); },
     send: function (m) {
       conns.forEach(function (c) { try { c.send(m); } catch (e) {} });
       return conns.length > 0;

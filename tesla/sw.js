@@ -1,5 +1,5 @@
 // Tesla Toolbox: спершу мережа (щоб оновлення приходили одразу), без мережі — кеш.
-var CACHE = 'tesla-toolbox-v7';
+var CACHE = 'tesla-toolbox-v8';
 var SHELL = ['./', 'index.html', 'drive.html', 'link.html', 'gmeter.html', 'phone.html', 'guide.html', 'limit.html', 'zones.html', 'share.html', 'where.html', 'viz.html',
   'common.css', 'trips.js', 'car-link.js', 'geo.js', 'zones.js', 'share.js', 'diag.js',
   'vendor/peerjs.min.js', 'vendor/qrcode.js', 'manifest.webmanifest', 'icon.svg'];
@@ -44,8 +44,9 @@ self.addEventListener('fetch', function (e) {
     }
     var timer = setTimeout(function () {
       if (!settled) { settled = true; resolve(fromCache()); }
-    }, 3000);
-    fetch(req).then(function (res) {
+    }, 6000);
+    // no-cache: браузер перепитує сервер (ETag), а не бере файл зі свого HTTP-кешу на 10 хвилин
+    fetch(req, { cache: 'no-cache' }).then(function (res) {
       if (res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }); }
       clearTimeout(timer);
       if (!settled) { settled = true; resolve(res); }

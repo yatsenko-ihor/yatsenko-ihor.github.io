@@ -34,6 +34,8 @@
   <div class="card qr">
     <div id="qr"></div>
     <p>Відскануй камерою телефона. Достатньо одного разу: телефон запам'ятає це авто.</p>
+    <button class="btn" id="direct" style="width:100%;margin-top:12px">Прямий режим</button>
+    <p id="directNote">Якщо телефон не з'єднується, а авто сидить на його Wi-Fi. Попросить доступ до мікрофона: звук не записується, дозвіл лише відкриває браузеру адреси локальної мережі.</p>
   </div>
   <div class="inbox">
     <div class="cap">Отримано з телефона</div>
@@ -96,6 +98,24 @@ qr.addData(CarLink.phoneUrl());
 qr.make();
 $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
 $('qr').dataset.url = CarLink.phoneUrl();
+
+/* Прямий режим: з дозволом на мікрофон браузер віддає справжню локальну адресу замість прихованої (mDNS) */
+$('direct').onclick = function () {
+  var b = this;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('directNote').textContent = 'Цей браузер не дає доступу до мікрофона.'; return; }
+  b.textContent = 'Чекаю на дозвіл…';
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+    Diag.log('прямий режим: дозвіл отримано, перепідключаюсь');
+    b.textContent = 'Прямий режим увімкнено';
+    $('directNote').textContent = 'Тепер онови сторінку на телефоні або зачекай: він пробує з\'єднатись сам.';
+    CarLink.restart();
+    setTimeout(function () { s.getTracks().forEach(function (t) { t.stop(); }); }, 60000);
+  }).catch(function (e) {
+    Diag.log('прямий режим: ' + e.name);
+    b.textContent = 'Прямий режим';
+    $('directNote').textContent = 'Без дозволу на мікрофон прямий режим не працює (' + e.name + ').';
+  });
+};
 
 CarLink.on('status', function (s) { $('st').className = 'stat ' + s; $('stTxt').textContent = CarLink.label(s); });
 CarLink.on('inbox', render);
