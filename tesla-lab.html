@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tesla Browser Lab</title>
+<style>
+  :root {
+    --bg: #0f1115; --card: #181b22; --line: #2a2f3a; --text: #e8eaf0; --dim: #9aa1b2;
+    --ok: #2fbf8f; --warn: #e0a83a; --err: #e5566b; --no: #7d8496; --accent: #3dd6c6;
+  }
+  * { box-sizing: border-box; }
+  html { font-size: 18px; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.4;
+  }
+  header {
+    position: sticky; top: 0; z-index: 5; background: var(--bg);
+    border-bottom: 1px solid var(--line); padding: 14px 20px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+  }
+  header h1 { font-size: 1.3rem; margin: 0; margin-right: auto; }
+  #summary { color: var(--dim); font-variant-numeric: tabular-nums; }
+  #summary b { color: var(--text); }
+  button {
+    font: inherit; color: var(--text); background: #232834; border: 1px solid var(--line);
+    border-radius: 10px; min-height: 52px; padding: 0 20px; cursor: pointer;
+  }
+  button:active { background: #2e3545; }
+  button.run { width: 100%; margin-top: 12px; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  main { padding: 8px 20px 20px; }
+  .group h2 { font-size: 1rem; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 22px 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--line);
+    border-radius: 12px; padding: 14px 16px; min-width: 0;
+  }
+  .card.ok { border-left-color: var(--ok); }
+  .card.warn { border-left-color: var(--warn); }
+  .card.err { border-left-color: var(--err); }
+  .card.no { border-left-color: var(--no); }
+  .card.run { border-left-color: var(--accent); }
+  .head { display: flex; align-items: center; gap: 10px; }
+  .head h3 { font-size: 1.05rem; margin: 0; margin-right: auto; }
+  .pill {
+    font-size: .72rem; font-weight: 700; letter-spacing: .04em; white-space: nowrap;
+    padding: 4px 10px; border-radius: 999px; background: #2a2f3a; color: var(--dim);
+  }
+  .pill.ok { background: var(--ok); color: #06231a; }
+  .pill.warn { background: var(--warn); color: #2b1d00; }
+  .pill.err { background: var(--err); color: #2b0008; }
+  .pill.no { background: var(--no); color: #0f1115; }
+  .pill.run { background: var(--accent); color: #04211f; }
+  .hint { color: var(--dim); font-size: .85rem; margin: 6px 0 0; }
+  .detail {
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; color: #c9cedb;
+    white-space: pre-wrap; word-break: break-word; margin: 10px 0 0;
+  }
+  .detail:empty { display: none; }
+  .media video { width: 100%; border-radius: 8px; margin-top: 10px; background: #000; }
+  #reportBox { margin: 28px 20px 40px; }
+  #reportBox h2 { font-size: 1rem; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+  #report {
+    width: 100%; min-height: 260px; background: var(--card); color: #c9cedb; border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .78rem;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tesla Browser Lab</h1>
+  <span id="summary"></span>
+  <button id="rerun">Перезапустити авто-тести</button>
+  <button id="copy">Скопіювати звіт</button>
+</header>
+<main id="groups"></main>
+<section id="reportBox">
+  <h2>Звіт</h2>
+  <textarea id="report" readonly></textarea>
+</section>
+
+<script>
+'use strict';
+
+var LABEL = { ok: 'ПРАЦЮЄ', no: 'НЕМАЄ', err: 'ПОМИЛКА', warn: 'ЧАСТКОВО', run: 'ТЕСТУЮ…', idle: 'НАТИСНИ' };
+var TAG = { ok: 'OK  ', warn: 'WARN', no: 'NO  ', err: 'ERR ' };
+var state = {};
+var geoWatch = null;
+
+function R(status, detail) { return { status: status, detail: detail || '' }; }
+function errText(e) { return e && e.name ? (e.name + ': ' + e.message) : String(e); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function hex(n) { return ('0000' + (n || 0).toString(16)).slice(-4); }
+function withTimeout(p, ms, msg) {
+  return Promise.race([p, new Promise(function (_, rej) {
+    setTimeout(function () { rej(new Error(msg || ('таймаут ' + ms / 1000 + ' с'))); }, ms);
+  })]);
+}
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function stopStream(s) { s.getTracks().forEach(function (t) { t.stop(); }); }
+
+var GROUPS = [
+  { id: 'sys', title: 'Система' },
+  { id: 'loc', title: 'Локація та сенсори' },
+  { id: 'voice', title: 'Камера, мікрофон, голос' },
+  { id: 'video', title: 'Відео та WebRTC' },
+  { id: 'hw', title: 'Залізо через USB / Bluetooth' },
+  { id: 'ui', title: 'Екран та інше' }
+];
+
+var TESTS = [
+  /* ---------- Система (авто) ---------- */
+  { id: 'env', group: 'sys', title: 'Середовище', auto: true, run: async function () {
+    var ua = navigator.userAgent, m = ua.match(/Chrom(?:e|ium)\/(\d+)/);
+    var framed = false;
+    try { framed = window.top !== window.self; } catch (e) { framed = true; }
+    var d = [
+      'Chromium: ' + (m ? m[1] : '?'),
+      'Екран: ' + screen.width + '×' + screen.height + ' @' + window.devicePixelRatio + 'x',
+      'Вікно: ' + window.innerWidth + '×' + window.innerHeight,
+      'Ядра: ' + (navigator.hardwareConcurrency || '?') + ', RAM: ' + (navigator.deviceMemory ? navigator.deviceMemory + ' ГБ' : '?'),
+      'Точок дотику: ' + navigator.maxTouchPoints,
+      'Мови: ' + (navigator.languages || []).join(', '),
+      'Secure context: ' + (window.isSecureContext ? 'так' : 'НІ'),
+      'UA: ' + ua
+    ];
+    if (framed) d.unshift('⚠ Сторінка в iframe — дозволи можуть блокуватися');
+    if (!window.isSecureContext) d.unshift('⚠ Потрібен HTTPS — більшість API вимкнено');
+    return R((framed || !window.isSecureContext) ? 'warn' : 'ok', d.join('\n'));
+  } },
+
+  { id: 'net', group: 'sys', title: 'Мережа', auto: true, run: async function () {
+    var c = navigator.connection;
+    if (!c) return R('no', 'navigator.connection відсутній. Онлайн: ' + navigator.onLine);
+    return R('ok', 'Онлайн: ' + navigator.onLine + '\nТип: ' + (c.type || '?') + ', ефективний: ' + c.effectiveType +
+      '\nDownlink: ' + c.downlink + ' Мбіт/с, RTT: ' + c.rtt + ' мс');
+  } },
+
+  { id: 'storage', group: 'sys', title: 'Сховище та офлайн', auto: true, run: async function () {
+    var d = [], bad = 0;
+    try { localStorage.setItem('__lab', '1'); localStorage.removeItem('__lab'); d.push('localStorage: працює'); }
+    catch (e) { bad++; d.push('localStorage: ' + errText(e)); }
+    try {
+      await withTimeout(new Promise(function (res, rej) {
+        var rq = indexedDB.open('__lab', 1);
+        rq.onsuccess = function () { rq.result.close(); indexedDB.deleteDatabase('__lab'); res(); };
+        rq.onerror = function () { rej(rq.error); };
+      }), 5000);
+      d.push('IndexedDB: працює');
+    } catch (e) { bad++; d.push('IndexedDB: ' + errText(e)); }
+    try {
+      var cache = await caches.open('__lab'); await caches.delete('__lab');
+      d.push('Cache API: працює' + (cache ? '' : '?'));
+    } catch (e) { bad++; d.push('Cache API: ' + errText(e)); }
+    d.push('Service Worker: ' + ('serviceWorker' in navigator ? 'є' : 'немає'));
+    try {
+      var q = await navigator.storage.estimate();
+      d.push('Квота: ' + Math.round(q.quota / 1048576) + ' МБ, зайнято: ' + Math.round(q.usage / 1048576) + ' МБ');
+    } catch (e) { d.push('Квота: ' + errText(e)); }
+    return R(bad ? 'warn' : 'ok', d.join('\n'));
+  } },
+
+  { id: 'battery', group: 'sys', title: 'Батарея', auto: true, hint: 'Чи це заряд авто, чи заглушка 100%?', run: async function () {
+    if (!navigator.getBattery) return R('no');
+    var b = await withTimeout(navigator.getBattery(), 5000);
+    return R('ok', 'Рівень: ' + Math.round(b.level * 100) + '%\nЗаряджається: ' + (b.charging ? 'так' : 'ні') +
+      '\nДо розряду: ' + (isFinite(b.dischargingTime) ? Math.round(b.dischargingTime / 60) + ' хв' : '∞'));
+  } },
+
+  { id: 'gpu', group: 'sys', title: 'GPU: WebGL / WebGPU', auto: true, run: async function () {
+    var d = [], st = 'no';
+    try {
+      var c = document.createElement('canvas');
+      var gl = c.getContext('webgl2') || c.getContext('webgl');
+      if (gl) {
+        st = 'warn';
+        var ext = gl.getExtension('WEBGL_debug_renderer_info');
+        d.push('WebGL: ' + (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'є'));
+      } else d.push('WebGL: немає');
+    } catch (e) { d.push('WebGL: ' + errText(e)); }
+    if (navigator.gpu) {
+      try {
+        var ad = await withTimeout(navigator.gpu.requestAdapter(), 5000);
+        if (ad) {
+          st = 'ok';
+          var info = ad.info || (ad.requestAdapterInfo ? await ad.requestAdapterInfo() : null);
+          var txt = info ? [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ') : '';
+          d.push('WebGPU: ' + (txt || 'адаптер є'));
+        } else d.push('WebGPU: API є, адаптера немає');
+      } catch (e) { d.push('WebGPU: ' + errText(e)); }
+    } else d.push('WebGPU: немає');
+    return R(st, d.join('\n'));
+  } },
+
+  { id: 'perms', group: 'sys', title: 'Стан дозволів', auto: true, run: async function () {
+    if (!navigator.permissions) return R('no');
+    var names = ['geolocation', 'camera', 'microphone', 'notifications', 'clipboard-read', 'clipboard-write',
+      'accelerometer', 'gyroscope', 'screen-wake-lock', 'persistent-storage'];
+    var d = [];
+    for (var i = 0; i < names.length; i++) {
+      try { var p = await navigator.permissions.query({ name: names[i] }); d.push(names[i] + ': ' + p.state); }
+      catch (e) { d.push(names[i] + ': не підтримується'); }
+    }
+    return R('ok', d.join('\n'));
+  } },
+
+  /* ---------- Локація та сенсори ---------- */
+  { id: 'geo', group: 'loc', title: 'Геолокація (GPS)', button: 'Запустити стеження', hint: 'Оновлюється наживо. Проїдься — з\'явиться швидкість і курс.',
+    run: async function (api) {
+      if (!navigator.geolocation) return R('no');
+      if (geoWatch != null) navigator.geolocation.clearWatch(geoWatch);
+      var n = 0;
+      api.update('run', 'Чекаю на фікс…');
+      geoWatch = navigator.geolocation.watchPosition(function (p) {
+        n++;
+        var c = p.coords;
+        api.update('ok', [
+          'Оновлень: ' + n,
+          'Координати: ' + c.latitude.toFixed(5) + ', ' + c.longitude.toFixed(5),
+          'Точність: ±' + Math.round(c.accuracy) + ' м',
+          'Швидкість: ' + (c.speed != null ? (c.speed * 3.6).toFixed(1) + ' км/год' : 'немає'),
+          'Курс: ' + (c.heading != null && !isNaN(c.heading) ? Math.round(c.heading) + '°' : 'немає'),
+          'Висота: ' + (c.altitude != null ? Math.round(c.altitude) + ' м' : 'немає')
+        ].join('\n'));
+      }, function (e) {
+        api.update('err', ['?', 'PERMISSION_DENIED', 'POSITION_UNAVAILABLE', 'TIMEOUT'][e.code] + ': ' + e.message);
+      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    } },
+
+  { id: 'motion', group: 'loc', title: 'Акселерометр / гіроскоп', auto: true, run: async function () {
+    if (!('DeviceMotionEvent' in window)) return R('no');
+    var n = 0, real = false, last = '', ori = '';
+    function h(e) {
+      n++;
+      var a = e.accelerationIncludingGravity;
+      if (a && a.x != null) { real = true; last = 'x=' + a.x.toFixed(2) + ' y=' + a.y.toFixed(2) + ' z=' + a.z.toFixed(2); }
+    }
+    function o(e) { if (e.alpha != null) ori = 'α=' + e.alpha.toFixed(0) + ' β=' + e.beta.toFixed(0) + ' γ=' + e.gamma.toFixed(0); }
+    window.addEventListener('devicemotion', h);
+    window.addEventListener('deviceorientation', o);
+    await sleep(3000);
+    window.removeEventListener('devicemotion', h);
+    window.removeEventListener('deviceorientation', o);
+    if (real) return R('ok', 'Подій за 3 с: ' + n + '\nПрискорення: ' + last + (ori ? '\nОрієнтація: ' + ori : ''));
+    if (n) return R('warn', 'Події є (' + n + '), але без даних — сенсор-заглушка');
+    return R('no', 'API є, подій немає — сенсор недоступний');
+  } },
+
+  /* ---------- Камера, мікрофон, голос ---------- */
+  { id: 'devices', group: 'voice', title: 'Список медіапристроїв', auto: true, run: async function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return R('no');
+    var list = await navigator.mediaDevices.enumerateDevices();
+    var k = { videoinput: 0, audioinput: 0, audiooutput: 0 };
+    list.forEach(function (x) { k[x.kind] = (k[x.kind] || 0) + 1; });
+    var d = 'Камер: ' + k.videoinput + '\nМікрофонів: ' + k.audioinput + '\nАудіовиходів: ' + k.audiooutput;
+    return R((k.videoinput || k.audioinput) ? 'ok' : 'warn', d);
+  } },
+
+  { id: 'camera', group: 'voice', title: 'Камера', hint: 'Яку саме камеру віддасть авто (якщо віддасть)?', run: async function (api) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return R('no');
+    var s = await withTimeout(navigator.mediaDevices.getUserMedia({ video: true }), 30000, 'немає відповіді на запит дозволу');
+    var v = document.createElement('video');
+    v.autoplay = true; v.muted = true; v.playsInline = true; v.srcObject = s;
+    api.media.innerHTML = ''; api.media.appendChild(v);
+    var tr = s.getVideoTracks()[0], st = tr.getSettings();
+    setTimeout(function () { stopStream(s); api.media.innerHTML = ''; }, 20000);
+    return R('ok', (tr.label || 'камера') + '\n' + st.width + '×' + st.height + ' @' + Math.round(st.frameRate || 0) +
+      ' fps\n(прев\'ю вимкнеться за 20 с)');
+  } },
+
+  { id: 'mic', group: 'voice', title: 'Мікрофон', hint: 'Після запуску говори 4 секунди.', run: async function (api) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return R('no');
+    var s = await withTimeout(navigator.mediaDevices.getUserMedia({ audio: true }), 30000, 'немає відповіді на запит дозволу');
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ctx = new AC();
+    await ctx.resume();
+    var an = ctx.createAnalyser();
+    an.fftSize = 1024;
+    ctx.createMediaStreamSource(s).connect(an);
+    var buf = new Uint8Array(an.fftSize), peak = 0, t0 = Date.now();
+    api.update('run', 'Скажи щось… (4 с)');
+    while (Date.now() - t0 < 4000) {
+      an.getByteTimeDomainData(buf);
+      for (var i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
+      await sleep(50);
+    }
+    var label = s.getAudioTracks()[0].label || 'мікрофон';
+    stopStream(s); ctx.close();
+    var pct = Math.round(peak / 128 * 100);
+    return R(pct > 2 ? 'ok' : 'warn', label + '\nПіковий рівень: ' + pct + '%' +
+      (pct > 2 ? '' : ' — тиша, мікрофон може бути заглушкою'));
+  } },
+
+  { id: 'stt', group: 'voice', title: 'Розпізнавання мови', hint: 'Скажи фразу українською.', run: async function (api) {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return R('no');
+    return await new Promise(function (res) {
+      var r = new SR(), done = false;
+      r.lang = 'uk-UA'; r.interimResults = false;
+      function fin(x) { if (!done) { done = true; try { r.abort(); } catch (e) {} res(x); } }
+      r.onresult = function (e) { fin(R('ok', 'Розпізнано: «' + e.results[0][0].transcript + '»')); };
+      r.onerror = function (e) { fin(R('err', 'error: ' + e.error + (e.message ? ' — ' + e.message : ''))); };
+      r.onend = function () { fin(R('warn', 'Завершилось без результату')); };
+      try { r.start(); } catch (e) { fin(R('err', errText(e))); return; }
+      api.update('run', 'Слухаю… (10 с)');
+      setTimeout(function () { fin(R('warn', 'Нічого не розпізнано за 10 с')); }, 10000);
+    });
+  } },
+
+  { id: 'voices', group: 'voice', title: 'Голоси синтезу', auto: true, run: async function () {
+    if (!('speechSynthesis' in window)) return R('no');
+    var v = speechSynthesis.getVoices();
+    if (!v.length) {
+      await Promise.race([new Promise(function (res) { speechSynthesis.onvoiceschanged = res; }), sleep(2500)]);
+      v = speechSynthesis.getVoices();
+    }
+    if (!v.length) return R('warn', 'API є, голосів немає');
+    var langs = {};
+    v.forEach(function (x) { langs[x.lang] = 1; });
+    var uk = v.some(function (x) { return /^uk/i.test(x.lang); });
+    return R('ok', 'Голосів: ' + v.length + '\nУкраїнська: ' + (uk ? 'є' : 'немає') + '\nМови: ' + Object.keys(langs).slice(0, 25).join(', '));
+  } },
+
+  { id: 'tts', group: 'voice', title: 'Синтез мови', run: async function () {
+    if (!('speechSynthesis' in window)) return R('no');
+    return await new Promise(function (res) {
+      var u = new SpeechSynthesisUtterance('Перевірка голосу. Один, два, три.');
+      var started = false;
+      u.lang = 'uk-UA';
+      u.onstart = function () { started = true; };
+      u.onend = function () {
+        res(R(started ? 'ok' : 'warn', started ? 'Синтез відпрацював. Якщо звуку не було — перевір гучність.' : 'Завершилось без старту'));
+      };
+      u.onerror = function (e) { res(R('err', 'error: ' + e.error)); };
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+      setTimeout(function () { res(R('warn', 'Немає подій за 8 с — рушій синтезу, схоже, відсутній')); }, 8000);
+    });
+  } },
+
+  { id: 'sound', group: 'voice', title: 'Звук (Web Audio)', run: async function () {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return R('no');
+    var ctx = new AC();
+    await ctx.resume();
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    g.gain.value = 0.2; o.frequency.value = 660;
+    o.connect(g); g.connect(ctx.destination);
+    o.start(); await sleep(500); o.stop();
+    var st = ctx.state, sr = ctx.sampleRate;
+    ctx.close();
+    return R(st === 'running' ? 'ok' : 'warn', 'AudioContext: ' + st + ', ' + sr + ' Гц\nМав пролунати сигнал 0,5 с');
+  } },
+
+  /* ---------- Відео та WebRTC ---------- */
+  { id: 'codecs', group: 'video', title: 'Кодеки', auto: true, run: async function () {
+    var v = document.createElement('video');
+    var mime = {
+      'H.264': 'video/mp4; codecs="avc1.42E01E"', 'H.265': 'video/mp4; codecs="hvc1.1.6.L93.B0"',
+      'VP9': 'video/webm; codecs="vp09.00.10.08"', 'AV1': 'video/mp4; codecs="av01.0.05M.08"'
+    };
+    var wc = { 'H.264': 'avc1.42E01E', 'H.265': 'hvc1.1.6.L93.B0', 'VP9': 'vp09.00.10.08', 'AV1': 'av01.0.05M.08' };
+    var names = Object.keys(mime), d = [];
+    d.push('<video>: ' + (names.filter(function (k) { return v.canPlayType(mime[k]); }).join(', ') || 'нічого'));
+    if (window.MediaSource && MediaSource.isTypeSupported) {
+      d.push('MSE: ' + (names.filter(function (k) { return MediaSource.isTypeSupported(mime[k]); }).join(', ') || 'нічого'));
+    } else d.push('MSE: немає');
+    if (window.VideoDecoder && VideoDecoder.isConfigSupported) {
+      var okc = [];
+      for (var i = 0; i < names.length; i++) {
+        try { var r = await VideoDecoder.isConfigSupported({ codec: wc[names[i]] }); if (r.supported) okc.push(names[i]); } catch (e) {}
+      }
+      d.push('WebCodecs: ' + (okc.join(', ') || 'нічого'));
+    } else d.push('WebCodecs: немає');
+    try {
+      var caps = RTCRtpReceiver.getCapabilities('video').codecs, seen = {};
+      caps.forEach(function (c) {
+        var n = c.mimeType.replace('video/', '');
+        if (!/rtx|red|ulpfec|flexfec/i.test(n)) seen[n] = 1;
+      });
+      d.push('WebRTC прийом: ' + Object.keys(seen).join(', '));
+    } catch (e) { d.push('WebRTC прийом: ' + errText(e)); }
+    return R('ok', d.join('\n'));
+  } },
+
+  { id: 'rtc', group: 'video', title: 'WebRTC з\'єднання', auto: true, hint: 'Робить один STUN-запит до stun.l.google.com.', run: async function () {
+    if (!window.RTCPeerConnection) return R('no');
+    var d = [], loopOk = false, types = {};
+    try {
+      var a = new RTCPeerConnection(), b = new RTCPeerConnection();
+      a.onicecandidate = function (e) { if (e.candidate) b.addIceCandidate(e.candidate).catch(function () {}); };
+      b.onicecandidate = function (e) { if (e.candidate) a.addIceCandidate(e.candidate).catch(function () {}); };
+      var ch = a.createDataChannel('t');
+      var got = new Promise(function (res) {
+        b.ondatachannel = function (e) { e.channel.onmessage = function (m) { res(m.data); }; };
+        ch.onopen = function () { ch.send('ping'); };
+      });
+      var offer = await a.createOffer();
+      await a.setLocalDescription(offer); await b.setRemoteDescription(offer);
+      var ans = await b.createAnswer();
+      await b.setLocalDescription(ans); await a.setRemoteDescription(ans);
+      await withTimeout(got, 6000);
+      a.close(); b.close();
+      loopOk = true;
+      d.push('Локальний DataChannel: працює');
+    } catch (e) { d.push('Локальний DataChannel: ' + errText(e)); }
+    try {
+      var pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+      pc.createDataChannel('x');
+      var done = new Promise(function (res) {
+        pc.onicecandidate = function (e) {
+          if (!e.candidate) { res(); return; }
+          var m = / typ (\w+)/.exec(e.candidate.candidate);
+          if (m) types[m[1]] = 1;
+        };
+      });
+      await pc.setLocalDescription(await pc.createOffer());
+      await Promise.race([done, sleep(4000)]);
+      pc.close();
+      d.push('ICE кандидати: ' + (Object.keys(types).join(', ') || 'жодного'));
+      d.push('UDP назовні (STUN): ' + (types.srflx ? 'так' : 'не підтверджено'));
+    } catch (e) { d.push('STUN: ' + errText(e)); }
+    return R(loopOk && types.srflx ? 'ok' : (loopOk || types.host ? 'warn' : 'err'), d.join('\n'));
+  } },
+
+  { id: 'vplay', group: 'video', title: 'Відтворення відео', hint: 'Запусти на стоянці й під час руху (пасажиром) — Tesla може блокувати.', run: async function (api) {
+    var c = document.createElement('canvas');
+    c.width = 320; c.height = 180;
+    if (!c.captureStream) return R('no', 'canvas.captureStream відсутній');
+    var g = c.getContext('2d'), i = 0;
+    var timer = setInterval(function () {
+      i++;
+      g.fillStyle = '#10202a'; g.fillRect(0, 0, 320, 180);
+      g.fillStyle = '#3dd6c6'; g.fillRect((i * 6) % 320, 60, 40, 60);
+    }, 33);
+    var v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.srcObject = c.captureStream(30);
+    api.media.innerHTML = ''; api.media.appendChild(v);
+    var perr = null;
+    try { await v.play(); } catch (e) { perr = e; }
+    await sleep(2500);
+    var ok = !v.paused && v.currentTime > 0 && v.videoWidth > 0;
+    setTimeout(function () { clearInterval(timer); api.media.innerHTML = ''; }, 8000);
+    return R(ok ? 'ok' : 'err', ok ? '<video> грає: ' + v.videoWidth + '×' + v.videoHeight
+      : 'Відтворення не пішло' + (perr ? ': ' + errText(perr) : ''));
+  } },
+
+  { id: 'capture', group: 'video', title: 'Захоплення екрана', run: async function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return R('no');
+    var s = await withTimeout(navigator.mediaDevices.getDisplayMedia({ video: true }), 30000, 'вікно вибору не з\'явилось');
+    var st = s.getVideoTracks()[0].getSettings();
+    stopStream(s);
+    return R('ok', 'Потік отримано: ' + st.width + '×' + st.height);
+  } },
+
+  /* ---------- Залізо ---------- */
+  { id: 'gamepad', group: 'hw', title: 'Геймпад', auto: true, run: async function (api) {
+    if (!navigator.getGamepads) return R('no');
+    function check() {
+      var g = Array.prototype.filter.call(navigator.getGamepads(), Boolean);
+      if (!g.length) return false;
+      api.update('ok', g.map(function (p) { return p.id + ' (' + p.buttons.length + ' кнопок, ' + p.axes.length + ' осей)'; }).join('\n'));
+      return true;
+    }
+    if (check()) return;
+    api.update('warn', 'API є, геймпада не видно.\nПідключи в USB і натисни на ньому будь-яку кнопку.');
+    window.addEventListener('gamepadconnected', check);
+  } },
+
+  { id: 'usb', group: 'hw', title: 'WebUSB', hint: 'Встав будь-який USB-пристрій (ESP32, флешку) і запусти.', run: async function () {
+    if (!navigator.usb) return R('no');
+    var known = await navigator.usb.getDevices();
+    try {
+      var dv = await withTimeout(navigator.usb.requestDevice({ filters: [] }), 30000, 'вікно вибору не з\'явилось за 30 с');
+      return R('ok', 'Обрано: ' + (dv.productName || '?') + ' (' + hex(dv.vendorId) + ':' + hex(dv.productId) + ')');
+    } catch (e) {
+      return R('warn', 'API є, пристрій не обрано\n' + errText(e) + '\nРаніше дозволених: ' + known.length);
+    }
+  } },
+
+  { id: 'serial', group: 'hw', title: 'Web Serial', hint: 'Потрібен USB-UART пристрій у порту.', run: async function () {
+    if (!navigator.serial) return R('no');
+    var known = await navigator.serial.getPorts();
+    try {
+      var p = await withTimeout(navigator.serial.requestPort(), 30000, 'вікно вибору не з\'явилось за 30 с');
+      var info = p.getInfo();
+      return R('ok', 'Порт обрано: ' + hex(info.usbVendorId) + ':' + hex(info.usbProductId));
+    } catch (e) {
+      return R('warn', 'API є, порт не обрано\n' + errText(e) + '\nРаніше дозволених: ' + known.length);
+    }
+  } },
+
+  { id: 'hid', group: 'hw', title: 'WebHID', run: async function () {
+    if (!navigator.hid) return R('no');
+    try {
+      var list = await withTimeout(navigator.hid.requestDevice({ filters: [] }), 30000, 'вікно вибору не з\'явилось за 30 с');
+      if (!list.length) return R('warn', 'API є, пристрій не обрано');
+      return R('ok', 'Обрано: ' + list.map(function (x) { return x.productName; }).join(', '));
+    } catch (e) { return R('warn', 'API є, пристрій не обрано\n' + errText(e)); }
+  } },
+
+  { id: 'bt', group: 'hw', title: 'Web Bluetooth', run: async function () {
+    if (!navigator.bluetooth) return R('no');
+    var avail = '?';
+    try { avail = await navigator.bluetooth.getAvailability(); } catch (e) {}
+    try {
+      var dv = await withTimeout(navigator.bluetooth.requestDevice({ acceptAllDevices: true }), 30000, 'вікно вибору не з\'явилось за 30 с');
+      return R('ok', 'Обрано: ' + (dv.name || dv.id));
+    } catch (e) { return R('warn', 'Адаптер доступний: ' + avail + '\n' + errText(e)); }
+  } },
+
+  /* ---------- Екран та інше ---------- */
+  { id: 'wake', group: 'ui', title: 'Wake Lock', run: async function () {
+    if (!('wakeLock' in navigator)) return R('no');
+    var l = await navigator.wakeLock.request('screen');
+    await sleep(500);
+    var rel = l.released;
+    await l.release();
+    return R(rel ? 'warn' : 'ok', rel ? 'Блокування видано, але одразу знято' : 'Блокування екрана отримано');
+  } },
+
+  { id: 'fs', group: 'ui', title: 'Повний екран', run: async function () {
+    var d = document.documentElement;
+    if (!d.requestFullscreen) return R('no');
+    var before = window.innerWidth + '×' + window.innerHeight;
+    await d.requestFullscreen();
+    await sleep(600);
+    var ok = !!document.fullscreenElement, after = window.innerWidth + '×' + window.innerHeight;
+    setTimeout(function () { if (document.fullscreenElement) document.exitFullscreen(); }, 4000);
+    return R(ok ? 'ok' : 'warn', ok ? 'Було ' + before + ' → стало ' + after + '\n(вийде за 4 с)' : 'Запит пройшов, але fullscreen не ввімкнувся');
+  } },
+
+  { id: 'notify', group: 'ui', title: 'Сповіщення', run: async function () {
+    if (!('Notification' in window)) return R('no');
+    var p = await withTimeout(Notification.requestPermission(), 30000, 'немає відповіді на запит дозволу');
+    if (p !== 'granted') return R('warn', 'Дозвіл: ' + p);
+    new Notification('Tesla Browser Lab', { body: 'Сповіщення працюють' });
+    return R('ok', 'Дозвіл: granted\nЧи з\'явилось сповіщення на екрані?');
+  } },
+
+  { id: 'clip', group: 'ui', title: 'Буфер обміну', run: async function () {
+    if (!navigator.clipboard) return R('no');
+    var d = [], bad = 0;
+    try { await navigator.clipboard.writeText('tesla-lab'); d.push('Запис: працює'); }
+    catch (e) { bad++; d.push('Запис: ' + errText(e)); }
+    try { await withTimeout(navigator.clipboard.readText(), 15000); d.push('Читання: працює'); }
+    catch (e) { bad++; d.push('Читання: ' + errText(e)); }
+    return R(bad === 0 ? 'ok' : (bad === 1 ? 'warn' : 'err'), d.join('\n'));
+  } }
+];
+
+function setStatus(t, status, detail) {
+  state[t.id] = { status: status, detail: detail || '' };
+  t.ui.pill.className = 'pill ' + status;
+  t.ui.pill.textContent = LABEL[status];
+  t.ui.card.className = 'card ' + status;
+  t.ui.det.textContent = detail || '';
+  updateReport();
+}
+
+async function runTest(t) {
+  setStatus(t, 'run', '');
+  try {
+    var r = await t.run({ update: function (s, d) { setStatus(t, s, d); }, media: t.ui.media });
+    if (r) setStatus(t, r.status, r.detail);
+  } catch (e) {
+    setStatus(t, 'err', errText(e));
+  }
+}
+
+function updateReport() {
+  var counts = { ok: 0, warn: 0, no: 0, err: 0 }, lines = [];
+  TESTS.forEach(function (t) {
+    var s = state[t.id];
+    if (!s || !TAG[s.status]) return;
+    counts[s.status]++;
+    lines.push('[' + TAG[s.status] + '] ' + t.title + (s.detail ? ' — ' + s.detail.replace(/\s*\n\s*/g, '; ') : ''));
+  });
+  var pending = TESTS.length - counts.ok - counts.warn - counts.no - counts.err;
+  document.getElementById('summary').innerHTML =
+    'Працює <b>' + counts.ok + '</b> · частково <b>' + counts.warn + '</b> · немає <b>' + counts.no +
+    '</b> · помилок <b>' + counts.err + '</b> · не запущено <b>' + pending + '</b>';
+  document.getElementById('report').value = 'Tesla Browser Lab — ' + new Date().toISOString() + '\n' + lines.join('\n');
+}
+
+function render() {
+  var root = document.getElementById('groups');
+  GROUPS.forEach(function (g) {
+    var sec = el('section', 'group');
+    sec.appendChild(el('h2', null, g.title));
+    var grid = el('div', 'grid');
+    TESTS.filter(function (t) { return t.group === g.id; }).forEach(function (t) {
+      var card = el('article', 'card');
+      var head = el('div', 'head');
+      head.appendChild(el('h3', null, t.title));
+      var pill = el('span', 'pill', t.auto ? '…' : LABEL.idle);
+      head.appendChild(pill);
+      card.appendChild(head);
+      if (t.hint) card.appendChild(el('p', 'hint', t.hint));
+      var det = el('pre', 'detail');
+      card.appendChild(det);
+      var media = el('div', 'media');
+      card.appendChild(media);
+      if (!t.auto) {
+        var b = el('button', 'run', t.button || 'Запустити');
+        b.onclick = function () { runTest(t); };
+        card.appendChild(b);
+      }
+      t.ui = { card: card, pill: pill, det: det, media: media };
+      grid.appendChild(card);
+    });
+    sec.appendChild(grid);
+    root.appendChild(sec);
+  });
+}
+
+function runAuto() {
+  TESTS.forEach(function (t) { if (t.auto) runTest(t); });
+}
+
+document.getElementById('rerun').onclick = runAuto;
+document.getElementById('copy').onclick = function () {
+  var ta = document.getElementById('report'), btn = this;
+  function done(ok) { btn.textContent = ok ? 'Скопійовано' : 'Не вдалося'; setTimeout(function () { btn.textContent = 'Скопіювати звіт'; }, 2000); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(ta.value).then(function () { done(true); }, function () {
+      ta.select(); done(document.execCommand('copy'));
+    });
+  } else { ta.select(); done(document.execCommand('copy')); }
+};
+
+render();
+updateReport();
+runAuto();
+</script>
+</body>
+</html>
