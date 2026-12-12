@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Скоро приїдемо — Tesla Toolbox</title>
 <meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="common.css">
 <style>
@@ -27,11 +28,11 @@
   #left { font-size: min(21vh, 15vw); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
   #eta { font-size: 26px; font-weight: 600; color: var(--accent); min-height: 34px; }
   .road { flex: 1; min-height: 110px; position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
-  .lane { position: absolute; left: 6%; right: 6%; top: 62%; height: 14px; border-radius: 7px; background: #2a2f3a; }
-  #done { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: linear-gradient(90deg, #2fbf8f, #3dd6c6); width: 0; transition: width 1s linear; }
-  #car { position: absolute; top: 62%; width: 84px; height: 46px; margin: -44px 0 0 -42px; transition: left 1s linear; }
-  .flag { position: absolute; right: 6%; top: 62%; width: 50px; height: 60px; margin: -60px -25px 0 0; }
-  .tick { position: absolute; top: calc(62% + 22px); width: 2px; height: 10px; background: #566074; }
+  .lane { position: absolute; left: 6%; right: 6%; top: 62%; height: 14px; border-radius: 7px; background: var(--line); }
+  #done { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: var(--accent); width: 0; transition: width 1s linear; }
+  #car { color: var(--accent); position: absolute; top: 62%; width: 84px; height: 46px; margin: -44px 0 0 -42px; transition: left 1s linear; }
+  .flag { color: var(--text); position: absolute; right: 6%; top: 62%; width: 50px; height: 60px; margin: -60px -25px 0 0; }
+  .tick { position: absolute; top: calc(62% + 22px); width: 2px; height: 10px; background: var(--faint); }
   #pct { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 18px; font-weight: 600; color: var(--dim); }
   #cheer { font-size: 22px; font-weight: 700; text-align: center; min-height: 30px; color: var(--warn); }
   #fx { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
@@ -73,8 +74,8 @@
     </div>
     <div class="road">
       <div class="lane"><div id="done"></div></div>
-      <svg class="flag" viewBox="0 0 50 60"><path d="M10 58V6" stroke="#eef0f5" stroke-width="4" stroke-linecap="round"/><path d="M12 8h30l-8 10 8 10H12z" fill="#ef5a6f"/></svg>
-      <svg id="car" viewBox="0 0 84 46"><path d="M6 30c0-6 4-9 10-10l8-11c2-3 5-4 9-4h20c5 0 8 2 11 6l7 10c5 1 9 4 9 9v4c0 2-2 4-4 4H10c-2 0-4-2-4-4z" fill="#3dd6c6"/><path d="M27 11l-7 9h18V9h-6c-2 0-4 1-5 2zM42 9v11h22l-6-8c-1-2-3-3-6-3z" fill="#0f1115" opacity=".75"/><circle cx="22" cy="38" r="7" fill="#0f1115" stroke="#eef0f5" stroke-width="3"/><circle cx="62" cy="38" r="7" fill="#0f1115" stroke="#eef0f5" stroke-width="3"/></svg>
+      <svg class="flag" viewBox="0 0 50 60"><path d="M10 58V6" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M12 8h30l-8 10 8 10H12z" fill="#ef5a6f"/></svg>
+      <svg id="car" viewBox="0 0 84 46"><path d="M6 30c0-6 4-9 10-10l8-11c2-3 5-4 9-4h20c5 0 8 2 11 6l7 10c5 1 9 4 9 9v4c0 2-2 4-4 4H10c-2 0-4-2-4-4z" fill="currentColor"/><path d="M27 11l-7 9h18V9h-6c-2 0-4 1-5 2zM42 9v11h22l-6-8c-1-2-3-3-6-3z" fill="#0f1115" opacity=".75"/><circle cx="22" cy="38" r="7" fill="#0f1115" stroke="#eef0f5" stroke-width="3"/><circle cx="62" cy="38" r="7" fill="#0f1115" stroke="#eef0f5" stroke-width="3"/></svg>
       <div id="pct"></div>
     </div>
     <div id="cheer"></div>

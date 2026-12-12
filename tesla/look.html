@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вигляд — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { -webkit-user-select: none; user-select: none; }
+  main { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .card h2 { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 10px; }
+  .seg .btn { min-height: 54px; }
+  .sw { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .sw button { height: 58px; border-radius: 14px; border: 3px solid transparent; cursor: pointer; position: relative; }
+  .sw button.sel { border-color: var(--text); }
+  .sw button.sel::after { content: '✓'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 800; color: #0b1220; }
+  .own { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .own input[type=color] { width: 64px; height: 48px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 4px; cursor: pointer; }
+  .own span { color: var(--dim); font-size: 15px; }
+  /* зразок */
+  .demo { flex: 1; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .demo .num { font-size: 64px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .demo .acc { color: var(--accent); font-size: 18px; font-weight: 600; }
+  .demo .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .demo .bar { height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; }
+  .demo .bar i { display: block; width: 62%; height: 100%; background: var(--accent); }
+  .demo .row { display: flex; gap: 8px; }
+  .demo .row .btn { flex: 1; }
+  .grow { flex: 1; }
+  @media (max-width: 620px) { main { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Вигляд</h1>
+</nav>
+<main>
+  <div class="col">
+    <div class="card">
+      <h2>Схема</h2>
+      <div class="seg">
+        <button class="btn" data-mode="dark">Темна</button>
+        <button class="btn" data-mode="light">Світла</button>
+        <button class="btn" data-mode="auto">Як у системі</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Колір акценту</h2>
+      <div class="sw" id="sw"></div>
+      <div class="own">
+        <input type="color" id="pick" aria-label="Свій колір">
+        <span>Свій колір. На світлій схемі надто яскравий колір трохи затемнюється, щоб текст читався.</span>
+      </div>
+    </div>
+    <div class="grow"></div>
+    <button class="btn" id="reset">Повернути стандартний вигляд</button>
+  </div>
+  <div class="card demo">
+    <h2>Зразок</h2>
+    <div class="num">87</div>
+    <div class="acc">2,3 км · попереду праворуч</div>
+    <div class="bar"><i></i></div>
+    <div class="tiles">
+      <div class="tile"><span>Відстань</span><b>12,4<small>км</small></b></div>
+      <div class="tile"><span>Час</span><b>18:05</b></div>
+    </div>
+    <div class="row">
+      <button class="btn main">Головна дія</button>
+      <button class="btn">Звичайна</button>
+    </div>
+    <div class="row">
+      <span class="stat on"><i></i><span>На зв'язку</span></span>
+      <span class="stat wait"><i></i><span>Чекаю</span></span>
+      <span class="stat err"><i></i><span>Помилка</span></span>
+    </div>
+  </div>
+</main>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var COLORS = [['#3dd6c6', 'Бірюзовий'], ['#4c9dff', 'Синій'], ['#a78bfa', 'Фіолетовий'], ['#f472b6', 'Рожевий'],
+  ['#f26d6d', 'Червоний'], ['#fb923c', 'Помаранчевий'], ['#facc15', 'Жовтий'], ['#4ade80', 'Зелений']];
+function paint() {
+  var c = TTTheme.get();
+  Array.prototype.forEach.call(document.querySelectorAll('[data-mode]'), function (b) { b.classList.toggle('sel', b.dataset.mode === c.mode); });
+  Array.prototype.forEach.call(document.querySelectorAll('#sw button'), function (b) { b.classList.toggle('sel', b.dataset.c === c.accent); });
+  $('pick').value = c.accent;
+}
+COLORS.forEach(function (c) {
+  var b = document.createElement('button');
+  b.style.background = c[0]; b.dataset.c = c[0]; b.setAttribute('aria-label', c[1]); b.title = c[1];
+  b.onclick = function () { TTTheme.set({ accent: c[0] }); paint(); };
+  $('sw').appendChild(b);
+});
+Array.prototype.forEach.call(document.querySelectorAll('[data-mode]'), function (b) {
+  b.onclick = function () { TTTheme.set({ mode: b.dataset.mode }); paint(); };
+});
+$('pick').oninput = function () { TTTheme.set({ accent: this.value }); paint(); };
+$('reset').onclick = function () { TTTheme.reset(); paint(); };
+paint();
+</script>
+</body>
+</html>

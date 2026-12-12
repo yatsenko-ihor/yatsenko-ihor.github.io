@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tesla Toolbox</title>
 <meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="common.css">
@@ -18,15 +19,16 @@
     font-size: 14px; font-weight: 600; text-align: center; position: relative; padding: 0 4px; line-height: 1.15;
   }
   .app svg { width: 38px; height: 38px; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .app svg { color: var(--accent); }
   .app svg text { fill: var(--accent); stroke: none; font: 700 9px system-ui, sans-serif; }
-  .app:active { background: #232834; }
+  .app:active { background: var(--btn); }
   .app .ofl { position: absolute; top: 8px; right: 9px; line-height: 0; }
   .app .ofl svg, .legend svg { width: 15px; height: 15px; stroke: var(--dim); stroke-width: 2; }
   .legend { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; margin: 18px 4px 4px; }
   .legend svg { fill: none; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .app.soon { color: var(--dim); }
-  .app.soon svg { stroke: #566074; }
-  .app.soon svg text { fill: #566074; }
+  .app.soon svg { stroke: var(--faint); }
+  .app.soon svg text { fill: var(--faint); }
   .app.soon em {
     position: absolute; top: 9px; right: 10px; font-style: normal; font-size: 11px; font-weight: 700;
     letter-spacing: .05em; text-transform: uppercase; color: var(--dim);
@@ -74,6 +76,11 @@
     <a class="app" href="link.html"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg><span>Телефон</span></a>
     <a class="app" href="share.html"><svg viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg><span>Спільна локація</span></a>
     <a class="app" href="convoy.html"><svg viewBox="0 0 24 24"><rect x="2.5" y="12.5" width="8" height="5" rx="1.5"/><rect x="13.5" y="6.5" width="8" height="5" rx="1.5"/><path d="M11.5 15h2.5v-3"/><circle cx="4.8" cy="18.3" r=".9"/><circle cx="8.2" cy="18.3" r=".9"/><circle cx="15.8" cy="12.3" r=".9"/><circle cx="19.2" cy="12.3" r=".9"/></svg><span>Колона</span></a>
+  </div>
+
+  <h2>Налаштування</h2>
+  <div class="grid">
+    <a class="app" href="look.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg><span>Вигляд</span></a>
     <a class="app" href="../tesla-lab.html"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-7 4 14 2.5-7h5"/></svg><span>Діагностика</span></a>
   </div>
 

@@ -31,11 +31,11 @@ var Share = (function () {
     if (!badge) {
       badge = document.createElement('a');
       badge.href = 'share.html' + sigQuery();
-      badge.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:98;background:#181b22;border:1px solid #2a2f3a;color:#eef0f5;' +
+      badge.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:98;background:var(--card);border:1px solid var(--line);color:var(--text);' +
         'font:600 13px system-ui,sans-serif;padding:8px 12px;border-radius:999px;text-decoration:none;display:flex;align-items:center;gap:7px';
       document.body.appendChild(badge);
     }
-    var color = state === 'ready' ? '#2fbf8f' : (state === 'err' ? '#ef5a6f' : '#e0a83a');
+    var color = state === 'ready' ? 'var(--ok)' : (state === 'err' ? 'var(--rec)' : 'var(--warn)');
     badge.innerHTML = '<i style="width:9px;height:9px;border-radius:50%;background:' + color + '"></i>';
     badge.appendChild(document.createTextNode(state === 'err' ? 'Локація: немає зв\'язку' : 'Локація транслюється' + (conns.length ? ' · ' + conns.length : '')));
   }

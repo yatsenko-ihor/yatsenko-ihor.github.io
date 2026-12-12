@@ -15,7 +15,7 @@ var Zones = (function () {
   function toast(text) {
     var d = document.createElement('div');
     d.textContent = text;
-    d.style.cssText = 'position:fixed;left:50%;top:74px;transform:translateX(-50%);background:#3dd6c6;color:#04211f;' +
+    d.style.cssText = 'position:fixed;left:50%;top:74px;transform:translateX(-50%);background:var(--accent);color:var(--on-accent);' +
       'font:600 18px system-ui,sans-serif;padding:14px 22px;border-radius:12px;z-index:99;box-shadow:0 6px 24px rgba(0,0,0,.5)';
     document.body.appendChild(d);
     setTimeout(function () { d.remove(); }, 7000);

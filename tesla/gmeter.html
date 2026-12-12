@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>G-метр — Tesla Toolbox</title>
 <meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="common.css">
 <style>
@@ -14,7 +15,7 @@
   #cv { width: 100%; height: 100%; display: block; }
   #hint {
     position: absolute; left: 20px; right: 20px; top: 50%; transform: translateY(-50%); text-align: center;
-    color: var(--dim); font-size: 16px; line-height: 1.5; background: rgba(24,27,34,.92); padding: 16px; border-radius: 12px;
+    color: var(--dim); font-size: 16px; line-height: 1.5; background: var(--card); padding: 16px; border-radius: 12px;
   }
   .side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }
@@ -88,10 +89,10 @@ function draw() {
   g.setTransform(d, 0, 0, d, 0, 0);
   g.clearRect(0, 0, r.width, r.height);
   var cx = r.width / 2, cy = r.height / 2, R = Math.min(r.width, r.height) / 2 - 30;
-  g.strokeStyle = '#2a2f3a'; g.lineWidth = 1.5;
+  g.strokeStyle = TTTheme.c('line'); g.lineWidth = 1.5;
   [0.25, 0.5, 0.75, 1].forEach(function (k) { g.beginPath(); g.arc(cx, cy, R * k, 0, 7); g.stroke(); });
   g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
-  g.fillStyle = '#8f97aa'; g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = TTTheme.c('dim'); g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText('РОЗГІН', cx, cy - R - 14); g.fillText('ГАЛЬМУВАННЯ', cx, cy + R + 14);
   g.textAlign = 'left'; g.fillText('0,5', cx + 4, cy - R * 0.5 - 8); g.fillText('1,0 g', cx + 4, cy - R - 0 + 12);
 
@@ -104,11 +105,11 @@ function draw() {
   if (trail.length > 1) {
     g.beginPath();
     trail.forEach(function (q, i) { var a = P(q[0], q[1]); if (i) g.lineTo(a[0], a[1]); else g.moveTo(a[0], a[1]); });
-    g.strokeStyle = 'rgba(61,214,198,.35)'; g.lineWidth = 3; g.lineJoin = 'round'; g.stroke();
+    g.strokeStyle = TTTheme.alpha('accent', .35); g.lineWidth = 3; g.lineJoin = 'round'; g.stroke();
   }
   var b = P(sx, sy);
   g.beginPath(); g.arc(b[0], b[1], 14, 0, 7);
-  g.fillStyle = live ? '#3dd6c6' : '#566074'; g.fill();
+  g.fillStyle = live ? TTTheme.c('accent') : TTTheme.c('faint'); g.fill();
 
   if (last) {
     val('lon', fmt(live ? sy : 0)); val('lat', fmt(live ? sx : 0));

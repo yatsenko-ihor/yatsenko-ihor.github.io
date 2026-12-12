@@ -165,8 +165,8 @@ var Diag = (function () {
     bar.appendChild(cp);
     bar.appendChild(btn('Закрити', function () { box.remove(); box = null; out = null; }));
     out = document.createElement('pre');
-    out.style.cssText = 'flex:1;min-height:0;overflow:auto;margin:0;background:#181b22;border:1px solid #2a2f3a;border-radius:12px;padding:12px;' +
-      'font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#dfe3ec;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text';
+    out.style.cssText = 'flex:1;min-height:0;overflow:auto;margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;' +
+      'font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--text);white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text';
     box.appendChild(bar); box.appendChild(out);
     document.body.appendChild(box);
     run();

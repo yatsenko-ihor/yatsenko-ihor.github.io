@@ -6,7 +6,7 @@ var NavSend = (function () {
   function el(tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; }
   function toast(text) {
     if (!toastEl) {
-      toastEl = el('div', 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#3dd6c6;color:#04211f;' +
+      toastEl = el('div', 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--accent);color:var(--on-accent);' +
         'font:600 17px system-ui,sans-serif;padding:14px 22px;border-radius:12px;z-index:60;box-shadow:0 6px 24px rgba(0,0,0,.5)');
       document.body.appendChild(toastEl);
     }
@@ -33,7 +33,7 @@ var NavSend = (function () {
     card.appendChild(el('h3', 'font-size:22px;margin:0 0 6px;line-height:1.25;user-select:text;-webkit-user-select:text', p.title));
     var c = el('div', 'font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;margin:6px 0 12px;user-select:text;-webkit-user-select:text', coords);
     c.id = 'navCoords'; card.appendChild(c);
-    card.appendChild(el('p', 'color:#8f97aa;font-size:14px;margin:0 0 14px;line-height:1.45', 'Телефон не підключено. Скопіюй назву або координати й встав у навігацію авто.'));
+    card.appendChild(el('p', 'color:var(--dim);font-size:14px;margin:0 0 14px;line-height:1.45', 'Телефон не підключено. Скопіюй назву або координати й встав у навігацію авто.'));
     var col = el('div', 'display:flex;flex-direction:column;gap:10px');
     col.appendChild(copyBtn('Скопіювати координати', coords, true));
     col.appendChild(copyBtn('Скопіювати назву', p.title));

@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Погода по дорозі — Tesla Toolbox</title>
 <meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="common.css">
 <style>
   body { overflow: hidden; -webkit-user-select: none; user-select: none; }
   main { display: flex; flex-direction: column; gap: 12px; padding: 14px; height: calc(100% - 60px); }
-  #alert { border-radius: 14px; padding: 12px 16px; font-size: 18px; font-weight: 600; background: #3a2c10; color: var(--warn); border: 1px solid #6b5320; }
+  #alert { border-radius: 14px; padding: 12px 16px; font-size: 18px; font-weight: 600; background: rgba(224,168,58,.16); color: var(--warn); border: 1px solid rgba(224,168,58,.5); }
   #alert.ok { background: var(--card); color: var(--dim); border-color: var(--line); font-weight: 500; }
   .cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; flex: 1; min-height: 0; }
   .w { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; min-height: 0; padding: 12px 8px; }
@@ -20,7 +21,7 @@
   .w .t { font-size: 46px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
   .w .lab { font-size: 15px; min-height: 38px; line-height: 1.25; }
   .w .rain { font-size: 15px; color: var(--dim); }
-  .w .rain.wet { color: #6db7ff; font-weight: 600; }
+  .w .rain.wet { color: var(--info); font-weight: 600; }
   .w .wind { font-size: 13px; color: var(--dim); }
   #foot { color: var(--dim); font-size: 12px; }
   @media (max-width: 620px) { body { overflow: auto; } main { height: auto; } .cols { grid-template-columns: 1fr 1fr; } }

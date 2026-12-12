@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Панель — Tesla Toolbox</title>
 <meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
   :root {
     --bg: #0f1115; --card: #181b22; --line: #2a2f3a; --text: #eef0f5; --dim: #8f97aa;
     --accent: #3dd6c6; --rec: #ef5a6f; --ok: #2fbf8f; --warn: #e0a83a;
+    --btn: #232834; --btn-active: #2e3545; --on-accent: #04211f; --faint: #566074; --info: #6db7ff;
     --nav: 60px;
   }
   * { box-sizing: border-box; }
@@ -31,7 +33,7 @@
     color: var(--dim); font-size: 17px; font-weight: 600; cursor: pointer; text-decoration: none;
     display: inline-flex; align-items: center;
   }
-  .tab.on { background: #232834; color: var(--text); }
+  .tab.on { background: var(--btn); color: var(--text); }
   .gps { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; color: var(--dim); font-size: 15px; }
   .gps i { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
   .gps.ok i { background: var(--ok); }
@@ -55,7 +57,7 @@
   #note { position: absolute; left: 14px; right: 14px; bottom: 14px; text-align: center; color: var(--warn); font-size: 15px; }
   #note button {
     margin-top: 8px; height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line);
-    background: #232834; cursor: pointer;
+    background: var(--btn); cursor: pointer;
   }
   .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }
@@ -68,7 +70,7 @@
   .tile span { color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
   #spark { width: 100%; height: 54px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: block; }
   #rec {
-    height: 64px; border-radius: 14px; border: 0; background: var(--accent); color: #04211f;
+    height: 64px; border-radius: 14px; border: 0; background: var(--accent); color: var(--on-accent);
     font-size: 20px; font-weight: 700; cursor: pointer;
   }
   #rec.on { background: var(--rec); color: #fff; }
@@ -90,7 +92,7 @@
   #detail .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
   #detail .bar h2 { font-size: 19px; margin: 0 auto 0 6px; }
   .btn {
-    height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: #232834;
+    height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--btn);
     font-size: 16px; font-weight: 600; cursor: pointer;
   }
   .btn.danger { color: var(--rec); }
@@ -323,9 +325,9 @@ function drawSeries(cv, vals) {
     var x = i / (vals.length - 1) * o.w, y = o.h - 3 - (vals[i] / mx) * (o.h - 8);
     if (i) g.lineTo(x, y); else g.moveTo(x, y);
   }
-  g.strokeStyle = '#3dd6c6'; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
+  g.strokeStyle = TTTheme.c('accent'); g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
   g.lineTo(o.w, o.h); g.lineTo(0, o.h); g.closePath();
-  g.fillStyle = 'rgba(61,214,198,.12)'; g.fill();
+  g.fillStyle = TTTheme.alpha('accent', .12); g.fill();
 }
 function drawTrack(cv, pts) {
   var o = prep(cv), g = o.g, pad = 26;
@@ -342,7 +344,7 @@ function drawTrack(cv, pts) {
   function P(q) { return [ox + (q[0] - x0) * sc, o.h - oy - (q[1] - y0) * sc]; }
   g.beginPath();
   xy.forEach(function (q, i) { var a = P(q); if (i) g.lineTo(a[0], a[1]); else g.moveTo(a[0], a[1]); });
-  g.strokeStyle = '#3dd6c6'; g.lineWidth = 3; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke();
+  g.strokeStyle = TTTheme.c('accent'); g.lineWidth = 3; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke();
   function dot(q, color, label) {
     var a = P(q);
     g.beginPath(); g.arc(a[0], a[1], 9, 0, 7); g.fillStyle = color; g.fill();
@@ -351,7 +353,7 @@ function drawTrack(cv, pts) {
   }
   dot(xy[0], '#2fbf8f', 'A');
   dot(xy[xy.length - 1], '#ef5a6f', 'B');
-  g.fillStyle = '#8f97aa'; g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'top';
+  g.fillStyle = TTTheme.c('dim'); g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'top';
   g.fillText('Пн ↑', o.w - 10, 10);
 }
 

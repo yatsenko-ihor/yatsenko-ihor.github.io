@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ліміт швидкості — Tesla Toolbox</title>
 <meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="common.css">
 <style>
@@ -25,10 +26,10 @@
   #spd { font-size: min(26vh, 19vw); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
   .now .unit { color: var(--dim); font-size: 18px; margin-top: 4px; }
   #over { font-size: 18px; font-weight: 700; color: var(--rec); min-height: 24px; margin-top: 6px; }
-  body.over .now { border-color: var(--rec); background: #3a1820; }
+  body.over .now { border-color: var(--rec); background: rgba(239,90,111,.2); }
   .row { display: flex; gap: 8px; align-items: center; }
   .row .btn { flex: 1; padding: 0 6px; }
-  .row .btn.sel { background: var(--accent); color: #04211f; border-color: var(--accent); }
+  .row .btn.sel { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .row span { color: var(--dim); font-size: 14px; width: 72px; flex: none; }
   #info { color: var(--dim); font-size: 13px; line-height: 1.4; }
   @media (max-width: 620px) { body { overflow: auto; } main { grid-template-columns: 1fr; height: auto; } #sign { width: 60vw; height: 60vw; font-size: 26vw; border-width: 7vw; } #spd { font-size: 30vw; } }

@@ -1,6 +1,7 @@
 :root {
   --bg: #0f1115; --card: #181b22; --line: #2a2f3a; --text: #eef0f5; --dim: #8f97aa;
   --accent: #3dd6c6; --rec: #ef5a6f; --ok: #2fbf8f; --warn: #e0a83a;
+  --btn: #232834; --btn-active: #2e3545; --on-accent: #04211f; --faint: #566074; --info: #6db7ff;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -17,7 +18,7 @@ nav.top {
 }
 nav.top h1 { font-size: 19px; margin: 0 auto 0 6px; }
 .home {
-  height: 44px; padding: 0 16px; border-radius: 10px; background: #232834; text-decoration: none;
+  height: 44px; padding: 0 16px; border-radius: 10px; background: var(--btn); text-decoration: none;
   font-size: 17px; font-weight: 600; display: inline-flex; align-items: center;
 }
 .stat { display: inline-flex; align-items: center; gap: 8px; color: var(--dim); font-size: 15px; }
@@ -27,11 +28,11 @@ nav.top h1 { font-size: 19px; margin: 0 auto 0 6px; }
 .stat.err i, .stat.off i { background: var(--rec); }
 
 .btn {
-  min-height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: #232834;
+  min-height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--btn);
   font-size: 16px; font-weight: 600; cursor: pointer; text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center;
 }
-.btn.main { background: var(--accent); color: #04211f; border-color: var(--accent); }
+.btn.main { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .btn.danger { color: var(--rec); }
 .btn.on { background: var(--rec); color: #fff; border-color: var(--rec); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
@@ -44,7 +45,7 @@ nav.top h1 { font-size: 19px; margin: 0 auto 0 6px; }
 .tile b small { font-size: 15px; font-weight: 500; color: var(--dim); margin-left: 4px; }
 .tile span { color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
 
-.btn.sel { background: var(--accent); color: #04211f; border-color: var(--accent); }
+.btn.sel { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .seg { display: flex; gap: 8px; }
 .seg .btn { flex: 1; padding: 0 8px; }
 .note { color: var(--dim); font-size: 14px; line-height: 1.45; }
