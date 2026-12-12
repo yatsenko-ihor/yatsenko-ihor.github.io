@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Геозони — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  .col { min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .zone { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  .zone .head { display: flex; align-items: baseline; gap: 10px; }
+  .zone b { font-size: 18px; margin-right: auto; }
+  .zone .state { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
+  .zone .state.in { color: var(--ok); }
+  .zone small { color: var(--dim); font-size: 14px; display: block; margin-top: 2px; word-break: break-all; }
+  .zone .row { display: flex; gap: 8px; margin-top: 10px; }
+  .zone .btn { min-height: 44px; flex: 1; font-size: 15px; padding: 0 8px; }
+  .empty { color: var(--dim); padding: 24px 8px; font-size: 16px; line-height: 1.5; }
+  label { display: block; color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin: 12px 2px 6px; }
+  label:first-child { margin-top: 0; }
+  input[type=text], input[type=url] {
+    width: 100%; height: 48px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font-size: 16px;
+  }
+  .radius { display: flex; gap: 8px; }
+  .radius .btn { flex: 1; padding: 0; }
+  .radius .btn.sel { background: var(--accent); color: #04211f; border-color: var(--accent); }
+  .urlrow { display: flex; gap: 8px; }
+  .urlrow input { flex: 1; min-width: 0; }
+  .urlrow .btn { flex: none; padding: 0 12px; font-size: 14px; }
+  #add { width: 100%; margin-top: 16px; }
+  #note { color: var(--warn); font-size: 14px; min-height: 20px; margin-top: 8px; }
+  .log { font-size: 14px; color: var(--dim); line-height: 1.6; }
+  .log div { border-bottom: 1px solid var(--line); padding: 4px 2px; }
+  .log b { color: var(--text); font-weight: 600; }
+  .hint { color: var(--dim); font-size: 13px; line-height: 1.45; margin-top: 12px; }
+  @media (max-width: 620px) { main { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Геозони</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="col">
+    <div class="cap">Мої зони</div>
+    <div id="zones"></div>
+    <div class="cap" style="margin-top:18px">Журнал подій</div>
+    <div class="log" id="log"></div>
+  </div>
+  <div class="col">
+    <div class="card">
+      <label for="name">Нова зона в поточному місці</label>
+      <input type="text" id="name" placeholder="Назва, напр. Дім" autocomplete="off">
+      <label>Радіус</label>
+      <div class="radius">
+        <button class="btn" data-r="100">100 м</button>
+        <button class="btn sel" data-r="200">200 м</button>
+        <button class="btn" data-r="500">500 м</button>
+      </div>
+      <label for="urlIn">Вебхук при вʼїзді (необовʼязково)</label>
+      <div class="urlrow"><input type="url" id="urlIn" placeholder="https://…" autocomplete="off"><button class="btn" data-paste="urlIn">З телефона</button></div>
+      <label for="urlOut">Вебхук при виїзді (необовʼязково)</label>
+      <div class="urlrow"><input type="url" id="urlOut" placeholder="https://…" autocomplete="off"><button class="btn" data-paste="urlOut">З телефона</button></div>
+      <button class="btn main" id="add">Додати зону тут</button>
+      <div id="note"></div>
+      <div class="hint">Зони спрацьовують, поки відкрита будь-яка GPS-сторінка тулбокса (Панель, Гід, Ліміт, Геозони). Вебхук — це POST-запит на твою адресу; вона має бути https. «З телефона» вставляє останній текст, надісланий через сторінку «Телефон».</div>
+    </div>
+  </div>
+</main>
+
+<script src="zones.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var radius = 200;
+function p2(n) { return (n < 10 ? '0' : '') + n; }
+
+function renderZones() {
+  var box = $('zones'), list = Zones.list(), f = Geo.last();
+  box.innerHTML = '';
+  if (!list.length) {
+    var e = document.createElement('div'); e.className = 'empty';
+    e.textContent = 'Зон ще немає. Приїдь у потрібне місце й додай зону праворуч.';
+    box.appendChild(e); return;
+  }
+  list.forEach(function (z) {
+    var d = document.createElement('div'); d.className = 'zone';
+    var head = document.createElement('div'); head.className = 'head';
+    var b = document.createElement('b'); b.textContent = z.name;
+    var s = document.createElement('span'), inside = Zones.inside(z.id);
+    s.className = 'state' + (inside ? ' in' : '');
+    s.textContent = inside === undefined ? '' : (inside ? 'всередині' : 'зовні');
+    head.appendChild(b); head.appendChild(s); d.appendChild(head);
+    var info = document.createElement('small');
+    info.textContent = 'Радіус ' + z.r + ' м' + (f ? ' · до центру ' + Geo.fmtDist(Zones.hav(z.lat, z.lon, f.lat, f.lon)) : '');
+    d.appendChild(info);
+    [['вʼїзд', z.urlIn], ['виїзд', z.urlOut]].forEach(function (u) {
+      if (!u[1]) return;
+      var l = document.createElement('small'); l.textContent = u[0] + ' → ' + u[1]; d.appendChild(l);
+    });
+    var row = document.createElement('div'); row.className = 'row';
+    [['Тест вʼїзду', 'in'], ['Тест виїзду', 'out']].forEach(function (t) {
+      var tb = document.createElement('button'); tb.className = 'btn'; tb.textContent = t[0];
+      tb.onclick = function () { Zones.fire(z, t[1], true); };
+      row.appendChild(tb);
+    });
+    var del = document.createElement('button'); del.className = 'btn danger'; del.textContent = 'Видалити';
+    var armed = 0;
+    del.onclick = function () {
+      if (Date.now() - armed < 4000) { Zones.save(Zones.list().filter(function (q) { return q.id !== z.id; })); renderZones(); return; }
+      armed = Date.now(); del.textContent = 'Точно?';
+    };
+    row.appendChild(del);
+    d.appendChild(row);
+    box.appendChild(d);
+  });
+}
+function renderLog() {
+  var box = $('log'), l = Zones.log();
+  box.innerHTML = '';
+  if (!l.length) { box.textContent = 'Подій ще не було.'; return; }
+  var HOOK = { none: '', wait: ' · вебхук надсилається', ok: ' · вебхук надіслано', fail: ' · вебхук не надіслано' };
+  l.slice(0, 12).forEach(function (e) {
+    var d = document.createElement('div'), t = new Date(e.t);
+    var b = document.createElement('b'); b.textContent = e.name;
+    d.appendChild(document.createTextNode(t.getDate() + '.' + p2(t.getMonth() + 1) + ' ' + p2(t.getHours()) + ':' + p2(t.getMinutes()) + ' · ' +
+      (e.kind === 'in' ? 'вʼїзд' : 'виїзд') + (e.test ? ' (тест)' : '') + ' · '));
+    d.appendChild(b);
+    d.appendChild(document.createTextNode(HOOK[e.hook] || ''));
+    box.appendChild(d);
+  });
+}
+
+Array.prototype.forEach.call(document.querySelectorAll('[data-r]'), function (b) {
+  b.onclick = function () {
+    radius = +b.dataset.r;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-r]'), function (x) { x.classList.toggle('sel', x === b); });
+  };
+});
+Array.prototype.forEach.call(document.querySelectorAll('[data-paste]'), function (b) {
+  b.onclick = function () {
+    var inbox = [];
+    try { inbox = JSON.parse(localStorage.getItem('tt-inbox')) || []; } catch (e) {}
+    if (!inbox.length) { $('note').textContent = 'З телефона ще нічого не надходило.'; return; }
+    $(b.dataset.paste).value = inbox[0].v.trim();
+    $('note').textContent = '';
+  };
+});
+function validUrl(v) { return !v || /^https:\/\/\S+$/i.test(v); }
+$('add').onclick = function () {
+  var f = Geo.last(), name = $('name').value.trim(), uIn = $('urlIn').value.trim(), uOut = $('urlOut').value.trim();
+  if (!f || Date.now() - f.t > 10000) { $('note').textContent = 'Немає позиції GPS — зачекай на сигнал.'; return; }
+  if (f.acc > 50) { $('note').textContent = 'GPS зараз неточний (±' + Math.round(f.acc) + ' м). Спробуй за хвилину.'; return; }
+  if (!name) { $('note').textContent = 'Дай зоні назву.'; return; }
+  if (!validUrl(uIn) || !validUrl(uOut)) { $('note').textContent = 'Адреса вебхука має починатися з https://'; return; }
+  var l = Zones.list();
+  l.push({ id: 'z' + Date.now(), name: name.slice(0, 40), lat: f.lat, lon: f.lon, r: radius, urlIn: uIn, urlOut: uOut });
+  Zones.save(l);
+  Zones.check(f);
+  $('name').value = ''; $('urlIn').value = ''; $('urlOut').value = ''; $('note').textContent = '';
+  renderZones();
+};
+
+Zones.onChange(renderLog);
+Geo.onError(function (msg) { $('st').className = 'stat err'; $('stTxt').textContent = msg; });
+Geo.on(function (f) { $('st').className = 'stat ' + (f.acc <= 15 ? 'on' : 'wait'); $('stTxt').textContent = 'GPS ±' + Math.round(f.acc) + ' м'; });
+Geo.start();
+renderZones(); renderLog();
+setInterval(function () {
+  // не перемальовуємо список, поки користувач підтверджує видалення чи друкує
+  if (document.activeElement && /INPUT/.test(document.activeElement.tagName)) return;
+  var armed = Array.prototype.some.call(document.querySelectorAll('.zone .danger'), function (b) { return b.textContent === 'Точно?'; });
+  if (!armed) renderZones();
+}, 3000);
+</script>
+</body>
+</html>

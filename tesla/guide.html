@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Гід по дорозі — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  .langs { display: flex; gap: 6px; }
+  .langs .btn { min-height: 44px; padding: 0 14px; }
+  .langs .btn.sel { background: var(--accent); color: #04211f; border-color: var(--accent); }
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  #list { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; }
+  .place {
+    width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; min-height: 60px;
+  }
+  .place.sel { border-color: var(--accent); }
+  .place .arrow { width: 30px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 24px; color: var(--accent); }
+  .place b { display: block; font-size: 16px; font-weight: 600; line-height: 1.25; }
+  .place small { color: var(--dim); font-size: 14px; }
+  #detail { overflow-y: auto; min-height: 0; padding: 0; }
+  #detail img { width: 100%; max-height: 230px; object-fit: cover; display: block; border-radius: 16px 16px 0 0; }
+  #detail .body { padding: 16px 18px; }
+  #detail h2 { font-size: 26px; margin: 0 0 4px; line-height: 1.2; }
+  #detail .where { color: var(--accent); font-size: 16px; font-weight: 600; margin-bottom: 12px; }
+  #detail p { font-size: 19px; line-height: 1.5; margin: 0; }
+  .msg { color: var(--dim); text-align: center; padding: 60px 20px; font-size: 17px; line-height: 1.5; }
+  .src { color: var(--dim); font-size: 12px; margin-top: 14px; }
+  @media (max-width: 620px) { body { overflow: auto; } main { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Гід по дорозі</h1>
+  <div class="langs">
+    <button class="btn" data-l="uk">UK</button>
+    <button class="btn" data-l="de">DE</button>
+    <button class="btn" data-l="en">EN</button>
+  </div>
+</nav>
+<main>
+  <div id="list"><div class="msg">Чекаю на GPS…</div></div>
+  <div class="card" id="detail"><div class="msg">Тут буде розповідь про найближче цікаве місце.</div></div>
+</main>
+
+<script src="zones.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var lang = 'uk';
+try { lang = localStorage.getItem('tt-guide-lang') || 'uk'; } catch (e) {}
+var places = [], pinned = null, shown = null, fetchAt = null, loading = false, failAt = 0, status = '';
+
+function load(f) {
+  loading = true; fetchAt = { lat: f.lat, lon: f.lon };
+  var u = 'https://' + lang + '.wikipedia.org/w/api.php?action=query&generator=geosearch&ggscoord=' + f.lat.toFixed(5) + '%7C' + f.lon.toFixed(5) +
+    '&ggsradius=10000&ggslimit=20&prop=coordinates%7Cpageimages%7Cextracts&piprop=thumbnail&pithumbsize=500' +
+    '&exintro=1&explaintext=1&exsentences=4&exlimit=20&format=json&origin=*';
+  var forLang = lang;
+  fetch(u).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
+    if (forLang !== lang) return;
+    var pg = (j.query && j.query.pages) || {};
+    places = Object.keys(pg).map(function (k) { return pg[k]; })
+      .filter(function (p) { return p.coordinates && p.coordinates[0]; })
+      .map(function (p) {
+        return { id: p.pageid, title: p.title, lat: p.coordinates[0].lat, lon: p.coordinates[0].lon,
+          img: p.thumbnail && p.thumbnail.source, text: p.extract || '' };
+      });
+    status = places.length ? '' : 'У радіусі 10 км немає статей цією мовою. Спробуй DE або EN.';
+    loading = false; failAt = 0;
+    render();
+  }).catch(function (e) {
+    loading = false; failAt = Date.now(); fetchAt = null;
+    status = 'Не вдалося отримати дані Вікіпедії (' + e.message + '). Спробую ще раз.';
+    render();
+  });
+}
+
+function render() {
+  var f = Geo.last(), box = $('list');
+  if (!f) return;
+  if (!places.length) {
+    box.innerHTML = ''; var m = document.createElement('div'); m.className = 'msg';
+    m.textContent = status || 'Шукаю цікаве поруч…'; box.appendChild(m);
+    return;
+  }
+  var moving = f.hdg != null && f.spd > 1.5;
+  places.forEach(function (p) {
+    p.d = Geo.hav(f.lat, f.lon, p.lat, p.lon);
+    p.b = Geo.bearing(f.lat, f.lon, p.lat, p.lon);
+  });
+  places.sort(function (a, b) { return a.d - b.d; });
+  var cur = (pinned && places.filter(function (p) { return p.id === pinned; })[0]) || places[0];
+  box.innerHTML = '';
+  places.forEach(function (p) {
+    var b = document.createElement('button');
+    b.className = 'place' + (p === cur ? ' sel' : '');
+    var a = document.createElement('span'); a.className = 'arrow'; a.textContent = '↑';
+    a.style.transform = 'rotate(' + Math.round(moving ? p.b - f.hdg : p.b) + 'deg)';
+    var t = document.createElement('span');
+    var n = document.createElement('b'); n.textContent = p.title;
+    var s = document.createElement('small'); s.textContent = Geo.fmtDist(p.d);
+    t.appendChild(n); t.appendChild(s);
+    b.appendChild(a); b.appendChild(t);
+    b.onclick = function () { pinned = (pinned === p.id) ? null : p.id; shown = null; render(); };
+    box.appendChild(b);
+  });
+  // правий блок перемальовуємо лише при зміні місця, щоб не блимало фото
+  var where = Geo.fmtDist(cur.d) + (moving ? ' · ' + side(cur.b - f.hdg) : ' · на ' + wind(cur.b));
+  if (shown !== cur.id) {
+    shown = cur.id;
+    var d = $('detail'); d.innerHTML = ''; d.scrollTop = 0;
+    if (cur.img) { var im = document.createElement('img'); im.src = cur.img; im.alt = ''; d.appendChild(im); }
+    var body = document.createElement('div'); body.className = 'body';
+    var h = document.createElement('h2'); h.textContent = cur.title;
+    var w = document.createElement('div'); w.className = 'where'; w.id = 'where';
+    var p = document.createElement('p'); p.textContent = cur.text || 'Опису немає.';
+    var src = document.createElement('div'); src.className = 'src'; src.textContent = 'Текст: Вікіпедія (' + lang + '), CC BY-SA';
+    body.appendChild(h); body.appendChild(w); body.appendChild(p); body.appendChild(src);
+    d.appendChild(body);
+  }
+  if ($('where')) $('where').textContent = where + (pinned ? ' · закріплено' : '');
+}
+function wind(b) { return ['північ', 'північний схід', 'схід', 'південний схід', 'південь', 'південний захід', 'захід', 'північний захід'][Math.round(b / 45) % 8]; }
+function side(rel) {
+  rel = ((rel % 360) + 360) % 360;
+  return ['попереду', 'попереду праворуч', 'праворуч', 'позаду праворуч', 'позаду', 'позаду ліворуч', 'ліворуч', 'попереду ліворуч'][Math.round(rel / 45) % 8];
+}
+
+function tick() {
+  var f = Geo.last();
+  if (!f) return;
+  var need = !fetchAt || Geo.hav(fetchAt.lat, fetchAt.lon, f.lat, f.lon) > 1500;
+  if (need && !loading && Date.now() - failAt > 15000) load(f);
+  render();
+}
+
+Array.prototype.forEach.call(document.querySelectorAll('.langs .btn'), function (b) {
+  b.classList.toggle('sel', b.dataset.l === lang);
+  b.onclick = function () {
+    lang = b.dataset.l;
+    try { localStorage.setItem('tt-guide-lang', lang); } catch (e) {}
+    Array.prototype.forEach.call(document.querySelectorAll('.langs .btn'), function (x) { x.classList.toggle('sel', x === b); });
+    places = []; pinned = null; shown = null; fetchAt = null; failAt = 0; status = '';
+    tick();
+  };
+});
+Geo.onError(function (msg) { if (!Geo.last()) { $('list').innerHTML = ''; var m = document.createElement('div'); m.className = 'msg'; m.textContent = msg; $('list').appendChild(m); } });
+var first = true;
+Geo.on(function () { if (first) { first = false; tick(); } });
+Geo.start();
+setInterval(tick, 2000);
+</script>
+</body>
+</html>

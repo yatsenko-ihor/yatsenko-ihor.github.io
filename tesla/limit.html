@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ліміт швидкості — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  .signBox { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 0; }
+  #sign {
+    width: min(50vh, 36vw); height: min(50vh, 36vw); border-radius: 50%; background: #fff; color: #111;
+    border: min(5.5vh, 4vw) solid #d81e2c; display: flex; align-items: center; justify-content: center;
+    font-size: min(22vh, 15vw); font-weight: 800; letter-spacing: -0.04em; line-height: 1;
+  }
+  #sign.none { border-color: #9aa1b2; color: #555; font-size: min(7vh, 5vw); letter-spacing: 0; text-align: center; }
+  #sign.unk { background: transparent; border-color: var(--line); color: var(--dim); }
+  #road { font-size: 19px; font-weight: 600; text-align: center; min-height: 26px; }
+  #approx { color: var(--warn); font-size: 14px; min-height: 18px; }
+  .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .now { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
+  #spd { font-size: min(26vh, 19vw); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  .now .unit { color: var(--dim); font-size: 18px; margin-top: 4px; }
+  #over { font-size: 18px; font-weight: 700; color: var(--rec); min-height: 24px; margin-top: 6px; }
+  body.over .now { border-color: var(--rec); background: #3a1820; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row .btn { flex: 1; padding: 0 6px; }
+  .row .btn.sel { background: var(--accent); color: #04211f; border-color: var(--accent); }
+  .row span { color: var(--dim); font-size: 14px; width: 72px; flex: none; }
+  #info { color: var(--dim); font-size: 13px; line-height: 1.4; }
+  @media (max-width: 620px) { body { overflow: auto; } main { grid-template-columns: 1fr; height: auto; } #sign { width: 60vw; height: 60vw; font-size: 26vw; border-width: 7vw; } #spd { font-size: 30vw; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Ліміт швидкості</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="card signBox">
+    <div id="sign" class="unk">?</div>
+    <div id="road"></div>
+    <div id="approx"></div>
+  </div>
+  <div class="side">
+    <div class="card now">
+      <div id="spd">–</div>
+      <div class="unit">км/год</div>
+      <div id="over"></div>
+    </div>
+    <div class="row"><span>Допуск</span>
+      <button class="btn" data-tol="0">0</button>
+      <button class="btn" data-tol="5">+5</button>
+      <button class="btn" data-tol="10">+10</button>
+    </div>
+    <button class="btn" id="snd">Звуковий сигнал: вимкнено</button>
+    <div id="info">Дані © учасники OpenStreetMap. Ліміти можуть бути застарілими; тимчасові та змінні знаки не враховано. Орієнтуйся на дорожні знаки.</div>
+  </div>
+</main>
+
+<script src="zones.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+var RADIUS = 2000, REFETCH = 1200;
+var ways = [], fetchAt = null, loading = false, failAt = 0, ep = 0, curId = null, cur = null, loadedAt = 0;
+var tol = 5, sound = false, actx = null, lastBeep = 0;
+try { tol = +(localStorage.getItem('tt-limit-tol') || 5); } catch (e) {}
+
+/* ---------- дані OpenStreetMap ---------- */
+function load(f) {
+  loading = true;
+  var at = { lat: f.lat, lon: f.lon };
+  var q = '[out:json][timeout:20];way(around:' + RADIUS + ',' + f.lat.toFixed(5) + ',' + f.lon.toFixed(5) + ')' +
+    '[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$"];out tags geom;';
+  fetch(ENDPOINTS[ep], { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (j) {
+      ways = (j.elements || []).filter(function (w) { return w.geometry && w.geometry.length > 1; }).map(function (w) {
+        var a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+        w.geometry.forEach(function (p) { if (p.lat < a) a = p.lat; if (p.lat > b) b = p.lat; if (p.lon < c) c = p.lon; if (p.lon > d) d = p.lon; });
+        return { id: w.id, tags: w.tags || {}, g: w.geometry, box: [a, b, c, d] };
+      });
+      fetchAt = at; loading = false; failAt = 0; loadedAt = Date.now();
+    })
+    .catch(function () { loading = false; failAt = Date.now(); ep = (ep + 1) % ENDPOINTS.length; });
+}
+
+/* ---------- на якій я дорозі ---------- */
+function match(f) {
+  var kx = 111320 * Math.cos(f.lat * Math.PI / 180), ky = 110540, pad = 60;
+  var best = null, bestScore = Infinity, useHdg = f.hdg != null && f.spd > 2;
+  for (var i = 0; i < ways.length; i++) {
+    var w = ways[i], bx = w.box;
+    if ((bx[0] - f.lat) * ky > pad || (f.lat - bx[1]) * ky > pad || (bx[2] - f.lon) * kx > pad || (f.lon - bx[3]) * kx > pad) continue;
+    for (var j = 1; j < w.g.length; j++) {
+      var ax = (w.g[j - 1].lon - f.lon) * kx, ay = (w.g[j - 1].lat - f.lat) * ky;
+      var bx2 = (w.g[j].lon - f.lon) * kx, by = (w.g[j].lat - f.lat) * ky;
+      var dx = bx2 - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+      var t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+      var px = ax + t * dx, py = ay + t * dy, dist = Math.sqrt(px * px + py * py);
+      if (dist > 35) continue;
+      var score = dist;
+      if (useHdg) {
+        var segB = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360, diff = Math.abs(segB - f.hdg) % 180;
+        if (diff > 90) diff = 180 - diff;
+        if (diff > 30) score += 25 + diff * 0.3;
+      }
+      if (w.id === curId) score -= 8;
+      if (score < bestScore) { bestScore = score; best = w; }
+    }
+  }
+  return best;
+}
+function parseMax(tags) {
+  var v = tags.maxspeed, m;
+  if (!v) return tags.highway === 'living_street' ? { v: 10, approx: true } : null;
+  if (/^\d+$/.test(v)) return { v: +v };
+  if ((m = /^(\d+)\s*mph$/.exec(v))) return { v: Math.round(+m[1] * 1.609) };
+  if (v === 'none') return { none: true };
+  if (v === 'walk') return { v: 7, approx: true };
+  if ((m = /^([A-Z]{2}):(urban|rural|motorway|living_street)$/.exec(v))) {
+    var de = m[1] === 'DE';
+    if (m[2] === 'urban') return { v: 50, approx: !de };
+    if (m[2] === 'rural') return { v: de ? 100 : 90, approx: !de };
+    if (m[2] === 'motorway') return de ? { none: true } : { v: 130, approx: true };
+    return { v: 10, approx: true };
+  }
+  return null;
+}
+
+/* ---------- екран ---------- */
+function beep() {
+  if (!sound || !actx || Date.now() - lastBeep < 3000) return;
+  lastBeep = Date.now();
+  var o = actx.createOscillator(), g = actx.createGain();
+  o.frequency.value = 880; g.gain.value = 0.25;
+  o.connect(g); g.connect(actx.destination);
+  o.start(); o.stop(actx.currentTime + 0.25);
+}
+function paint() {
+  var f = Geo.last(), now = Date.now(), st = $('st'), sign = $('sign');
+  if (!f) return;
+  var stale = now - f.t > 5000, kmh = stale ? 0 : f.spd * 3.6;
+  $('spd').textContent = Math.round(kmh);
+
+  if (stale) { st.className = 'stat err'; $('stTxt').textContent = 'Немає сигналу GPS'; }
+  else if (!ways.length && loading) { st.className = 'stat connecting'; $('stTxt').textContent = 'Завантажую дороги…'; }
+  else if (!ways.length && failAt) { st.className = 'stat err'; $('stTxt').textContent = 'Немає даних карти, пробую ще'; }
+  else { st.className = 'stat on'; $('stTxt').textContent = 'Доріг поруч: ' + ways.length; }
+
+  var w = stale ? null : match(f);
+  curId = w ? w.id : null;
+  var lim = w ? parseMax(w.tags) : null;
+  $('road').textContent = w ? [w.tags.ref, w.tags.name].filter(Boolean).join(' · ') : '';
+  $('approx').textContent = lim && lim.approx ? 'приблизно, за типом дороги' : '';
+  if (lim && lim.none) { sign.className = 'none'; sign.textContent = 'без ліміту'; }
+  else if (lim) { sign.className = ''; sign.textContent = lim.v; }
+  else { sign.className = 'unk'; sign.textContent = '?'; if (w) $('approx').textContent = 'для цієї дороги ліміт на карті не вказано'; }
+
+  var over = !!(lim && lim.v && kmh > lim.v + tol);
+  document.body.classList.toggle('over', over);
+  $('over').textContent = over ? 'Перевищення на ' + Math.round(kmh - lim.v) + ' км/год' : '';
+  if (over) beep();
+}
+function tick() {
+  var f = Geo.last();
+  if (f && !loading && Date.now() - failAt > 15000 &&
+      (!fetchAt || Geo.hav(fetchAt.lat, fetchAt.lon, f.lat, f.lon) > REFETCH)) load(f);
+  paint();
+}
+
+Array.prototype.forEach.call(document.querySelectorAll('[data-tol]'), function (b) {
+  b.classList.toggle('sel', +b.dataset.tol === tol);
+  b.onclick = function () {
+    tol = +b.dataset.tol;
+    try { localStorage.setItem('tt-limit-tol', tol); } catch (e) {}
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tol]'), function (x) { x.classList.toggle('sel', x === b); });
+    paint();
+  };
+});
+$('snd').onclick = function () {
+  sound = !sound;
+  if (sound && !actx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
+  if (sound && actx) { actx.resume(); lastBeep = 0; beep(); }
+  this.textContent = 'Звуковий сигнал: ' + (sound ? 'увімкнено' : 'вимкнено');
+  this.classList.toggle('main', sound);
+};
+Geo.onError(function (msg) { $('st').className = 'stat err'; $('stTxt').textContent = msg; });
+Geo.start();
+setInterval(tick, 1000);
+if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(function () {});
+</script>
+</body>
+</html>

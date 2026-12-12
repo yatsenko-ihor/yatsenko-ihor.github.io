@@ -174,6 +174,7 @@
 </main>
 
 <script src="trips.js"></script>
+<script src="zones.js"></script>
 <script>
 'use strict';
 
@@ -225,6 +226,7 @@ function onPos(p) {
   if (c.heading != null && !isNaN(c.heading) && spd > 1) lastHdg = c.heading;
   fix = { t: t, lat: c.latitude, lon: c.longitude, alt: c.altitude, acc: c.accuracy, spd: spd };
   $('note').hidden = true;
+  if (window.Zones) Zones.check(fix);
   feedTrip(fix);
   paint();
 }
