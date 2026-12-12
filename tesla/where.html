@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Де авто</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0 0 4px; }
+  #why { color: var(--dim); font-size: 14px; margin-top: 4px; }
+  #why:empty { display: none; }
+  #map { flex: 1; position: relative; overflow: hidden; background: #1c2028; min-height: 0; }
+  #map img.t { position: absolute; width: 256px; height: 256px; left: 0; top: 0; -webkit-user-drag: none; }
+  #me {
+    position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    background: #1a73e8; border: 3px solid #fff; box-shadow: 0 2px 10px rgba(0,0,0,.5);
+    display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; font-weight: 700; line-height: 1;
+  }
+  #me.old { background: #7d8496; }
+  #attr { position: absolute; right: 0; bottom: 0; background: rgba(255,255,255,.8); color: #222; font-size: 11px; padding: 2px 6px; }
+  .zoom { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .zoom .btn { width: 48px; padding: 0; font-size: 22px; background: #181b22; }
+  #empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--dim); padding: 30px; line-height: 1.5; font-size: 17px; }
+  footer { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  footer .big { white-space: nowrap; flex: none; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  footer .big small { font-size: 14px; font-weight: 500; color: var(--dim); margin-left: 4px; }
+  footer .info { color: var(--dim); font-size: 14px; margin-right: auto; line-height: 1.4; }
+  footer .btn { white-space: nowrap; flex: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Де авто</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">З'єднуюсь…</span></span>
+  <div id="why"></div>
+</header>
+<div id="map">
+  <div id="empty">Чекаю на позицію авто…</div>
+  <div id="me" hidden>↑</div>
+  <div class="zoom"><button class="btn" id="zin" aria-label="Наблизити">+</button><button class="btn" id="zout" aria-label="Віддалити">−</button></div>
+  <div id="attr">© OpenStreetMap</div>
+</div>
+<footer>
+  <div class="big" id="spd">–<small>км/год</small></div>
+  <div class="info" id="info"></div>
+  <a class="btn" id="open" hidden target="_blank" rel="noopener">У картах</a>
+</footer>
+
+<script src="vendor/peerjs.min.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var shareId = (location.hash || '').slice(1).replace(/[^a-z0-9]/gi, '');
+var LABEL = { connecting: 'З\'єднуюсь…', on: 'Авто на зв\'язку', off: 'Авто не на зв\'язку' };
+var tried = false, peer = null, conn = null, alive = false, rt = null, pos = null, zoom = 15, tiles = {};
+
+function sigOpts() {
+  var m = /[?&]sig=([^&#]+)/.exec(location.search);
+  if (!m) return {};
+  var hp = decodeURIComponent(m[1]).split(':');
+  return { host: hp[0], port: +hp[1] || 9000, path: '/', secure: false };
+}
+function setSt(s, why) { $('st').className = 'stat ' + s; $('stTxt').textContent = LABEL[s]; $('why').textContent = why || ''; }
+function schedule() { clearTimeout(rt); rt = setTimeout(connect, 4000); }
+function lost(why) { alive = false; setSt('off', why); paint(); schedule(); }
+function dial() {
+  if (conn) { try { conn.close(); } catch (e) {} }
+  var c = conn = peer.connect(shareId, { reliable: true });
+  c.on('open', function () { if (c !== conn) return; alive = true; clearTimeout(rt); setSt('on'); });
+  c.on('data', function (m) {
+    if (!m || m.t !== 'pos' || typeof m.lat !== 'number' || typeof m.lon !== 'number') return;
+    pos = m; pos.rx = Date.now();
+    draw(); paint();
+  });
+  c.on('close', function () { if (c === conn) lost('Трансляцію зупинено або авто поза мережею. Пробую ще…'); });
+  c.on('error', function () { if (c === conn) lost('Помилка з\'єднання. Пробую ще…'); });
+}
+function connect() {
+  clearTimeout(rt);
+  if (alive) return;
+  if (!tried) { tried = true; setSt('connecting'); }   // далі статус міняють лише успіх або помилка, щоб не блимав
+  if (peer && !peer.destroyed && !peer.disconnected) { dial(); schedule(); return; }
+  if (peer) { try { peer.destroy(); } catch (e) {} }
+  var p = peer = new Peer(sigOpts());
+  p.on('open', function () { if (p === peer) { dial(); schedule(); } });
+  p.on('error', function (e) {
+    if (p !== peer) return;
+    lost(e.type === 'peer-unavailable' ? 'Авто зараз не транслює позицію. Сторінка перевіряє кожні кілька секунд.' : 'Немає зв\'язку (' + e.type + ')');
+  });
+  p.on('disconnected', function () { if (p === peer && !alive) lost('Немає зв\'язку із сервером'); });
+}
+
+/* ---------- карта: плитки OpenStreetMap навколо авто ---------- */
+function draw() {
+  if (!pos) return;
+  var box = $('map'), W = box.clientWidth, H = box.clientHeight, n = Math.pow(2, zoom);
+  var lr = pos.lat * Math.PI / 180;
+  var xt = (pos.lon + 180) / 360 * n, yt = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
+  var x0 = Math.floor(xt - W / 512), x1 = Math.floor(xt + W / 512), y0 = Math.floor(yt - H / 512), y1 = Math.floor(yt + H / 512);
+  var need = {};
+  for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) {
+    if (y < 0 || y >= n) continue;
+    var k = zoom + '/' + x + '/' + y, img = tiles[k];
+    if (!img) {
+      img = tiles[k] = document.createElement('img');
+      img.className = 't'; img.alt = ''; img.draggable = false;
+      img.src = 'https://tile.openstreetmap.org/' + zoom + '/' + (((x % n) + n) % n) + '/' + y + '.png';
+      box.insertBefore(img, box.firstChild);
+    }
+    img.style.transform = 'translate(' + Math.round((x - xt) * 256 + W / 2) + 'px,' + Math.round((y - yt) * 256 + H / 2) + 'px)';
+    need[k] = 1;
+  }
+  Object.keys(tiles).forEach(function (k) { if (!need[k]) { tiles[k].remove(); delete tiles[k]; } });
+  $('empty').hidden = true;
+  $('me').hidden = false;
+}
+function ago(ms) {
+  var s = Math.round(ms / 1000);
+  if (s < 5) return 'щойно';
+  if (s < 90) return s + ' с тому';
+  if (s < 5400) return Math.round(s / 60) + ' хв тому';
+  return Math.round(s / 3600) + ' год тому';
+}
+function paint() {
+  if (!pos) { $('info').textContent = ''; return; }
+  var age = Date.now() - pos.rx, fresh = alive && age < 15000;
+  $('spd').innerHTML = (fresh ? Math.round((pos.spd || 0) * 3.6) : '–') + '<small>км/год</small>';
+  $('info').textContent = (fresh ? 'Оновлено ' : 'Остання відома позиція, ') + ago(age) + ' · точність ±' + Math.round(pos.acc || 0) + ' м';
+  var me = $('me');
+  me.classList.toggle('old', !fresh);
+  if (pos.hdg != null && (pos.spd || 0) > 1) { me.textContent = '↑'; me.style.transform = 'rotate(' + Math.round(pos.hdg) + 'deg)'; }
+  else { me.textContent = ''; me.style.transform = ''; }
+  var o = $('open');
+  o.hidden = false;
+  o.href = 'https://www.google.com/maps?q=' + pos.lat.toFixed(6) + ',' + pos.lon.toFixed(6);
+}
+$('zin').onclick = function () { if (zoom < 18) { zoom++; draw(); } };
+$('zout').onclick = function () { if (zoom > 5) { zoom--; draw(); } };
+window.addEventListener('resize', draw);
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && !alive && shareId) connect(); });
+setInterval(paint, 1000);
+
+if (!shareId) { $('st').hidden = true; $('empty').textContent = 'Посилання неповне. Попроси водія надіслати його ще раз.'; }
+else if (!window.Peer || !window.RTCPeerConnection) setSt('off', 'Цей браузер не підтримує WebRTC.');
+else connect();
+</script>
+</body>
+</html>

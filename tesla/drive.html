@@ -227,6 +227,7 @@ function onPos(p) {
   fix = { t: t, lat: c.latitude, lon: c.longitude, alt: c.altitude, acc: c.accuracy, spd: spd };
   $('note').hidden = true;
   if (window.Zones) Zones.check(fix);
+  if (window.Share) Share.push({ t: fix.t, lat: fix.lat, lon: fix.lon, alt: fix.alt, acc: fix.acc, spd: fix.spd, hdg: lastHdg });
   feedTrip(fix);
   paint();
 }
@@ -491,6 +492,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 </script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="car-link.js"></script>
+<script src="share.js"></script>
 <script>if (window.CarLink) CarLink.start('drive');</script>
 </body>
 </html>

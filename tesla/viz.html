@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Візуалізатор — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; background: #07080b; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .bar { position: fixed; left: 12px; right: 12px; top: 10px; display: flex; gap: 8px; align-items: center; z-index: 2; transition: opacity .4s; }
+  .bar.dim { opacity: .12; }
+  .bar .home { background: rgba(35,40,52,.85); }
+  .bar .sp { flex: 1; }
+  .bar .btn { min-height: 44px; padding: 0 14px; background: rgba(35,40,52,.85); }
+  .bar .btn.sel { background: var(--accent); color: #04211f; border-color: var(--accent); }
+  #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; z-index: 1; padding: 24px; text-align: center; }
+  #start .btn { min-height: 72px; padding: 0 34px; font-size: 21px; }
+  #start p { color: var(--dim); font-size: 15px; max-width: 460px; line-height: 1.5; margin: 0; }
+  #err { color: var(--warn); }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="bar" id="bar">
+  <a class="home" href="./">← Тулбокс</a>
+  <span class="sp"></span>
+  <button class="btn sel" data-m="bars">Смуги</button>
+  <button class="btn" data-m="ring">Коло</button>
+  <button class="btn" data-m="wave">Хвиля</button>
+</div>
+<div id="start">
+  <button class="btn main" id="go">Увімкнути мікрофон</button>
+  <p>Мікрофон слухає музику в салоні й малює під неї. Звук нікуди не передається й не записується.</p>
+  <p id="err"></p>
+</div>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var cv = $('cv'), g = cv.getContext('2d');
+var actx = null, an = null, freq = null, wave = null, mode = 'bars';
+var BANDS = 56, bands = new Float32Array(BANDS), caps = new Float32Array(BANDS), edges = [], gain = 1, bass = 0, spin = 0;
+try { mode = localStorage.getItem('tt-viz-mode') || 'bars'; } catch (e) {}
+
+function size() {
+  var d = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(window.innerWidth * d); cv.height = Math.round(window.innerHeight * d);
+  g.setTransform(d, 0, 0, d, 0, 0);
+}
+function start() {
+  $('err').textContent = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('err').textContent = 'Цей браузер не дає доступу до мікрофона.'; return; }
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (s) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    actx = new AC();
+    actx.resume();
+    an = actx.createAnalyser();
+    an.fftSize = 2048; an.smoothingTimeConstant = 0.78; an.minDecibels = -85; an.maxDecibels = -20;
+    actx.createMediaStreamSource(s).connect(an);
+    freq = new Uint8Array(an.frequencyBinCount); wave = new Uint8Array(an.fftSize);
+    // логарифмічні смуги від 40 Гц до 14 кГц
+    var hz = actx.sampleRate / an.fftSize, lo = 40, hi = 14000;
+    for (var i = 0; i <= BANDS; i++) edges.push(Math.max(1, Math.round(lo * Math.pow(hi / lo, i / BANDS) / hz)));
+    $('start').hidden = true;
+    if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(function () {});
+    idle();
+  }).catch(function (e) {
+    $('err').textContent = e.name === 'NotAllowedError' ? 'Доступ до мікрофона заборонено.' : 'Мікрофон недоступний: ' + e.message;
+  });
+}
+function analyse() {
+  an.getByteFrequencyData(freq);
+  var peak = 0;
+  for (var i = 0; i < BANDS; i++) {
+    var a = edges[i], b = Math.max(edges[i + 1], a + 1), s = 0;
+    for (var k = a; k < b && k < freq.length; k++) s += freq[k];
+    var v = s / (b - a) / 255;
+    bands[i] = v;
+    if (v > peak) peak = v;
+  }
+  // автопідсилення: тиха музика теж заповнює екран
+  var want = peak > 0.02 ? Math.min(4, 0.85 / peak) : 1;
+  gain += (want - gain) * 0.02;
+  var bs = 0;
+  for (var j = 0; j < BANDS; j++) {
+    bands[j] = Math.min(1, bands[j] * gain);
+    caps[j] = Math.max(bands[j], caps[j] - 0.008);
+    if (j < 8) bs += bands[j];
+  }
+  bass += (bs / 8 - bass) * 0.35;
+}
+function hue(i) { return 172 + i / BANDS * 120; }           // бірюзовий → фіолетовий
+function frame() {
+  var W = window.innerWidth, H = window.innerHeight;
+  analyse();
+  g.fillStyle = mode === 'wave' ? 'rgba(7,8,11,.28)' : '#07080b';
+  g.fillRect(0, 0, W, H);
+  if (mode === 'bars') {
+    var gap = 4, bw = (W - 24 - gap * (BANDS - 1)) / BANDS, base = H - 22, maxH = H - 100;
+    for (var i = 0; i < BANDS; i++) {
+      var x = 12 + i * (bw + gap), h = Math.max(3, bands[i] * maxH);
+      g.fillStyle = 'hsl(' + hue(i) + ',75%,' + (42 + bands[i] * 22) + '%)';
+      g.fillRect(x, base - h, bw, h);
+      g.fillStyle = 'hsla(' + hue(i) + ',80%,80%,.9)';
+      g.fillRect(x, base - Math.max(3, caps[i] * maxH) - 5, bw, 3);
+    }
+  } else if (mode === 'ring') {
+    var cx = W / 2, cy = H / 2 + 14, R = Math.min(W, H) * (0.17 + bass * 0.07), L = Math.min(W, H) * 0.27;
+    spin += 0.002 + bass * 0.006;
+    g.lineCap = 'round'; g.lineWidth = Math.max(3, 2 * Math.PI * R / (BANDS * 2) * 0.55);
+    for (var k = 0; k < BANDS * 2; k++) {
+      var bi = k < BANDS ? k : BANDS * 2 - 1 - k, a = spin + k / (BANDS * 2) * Math.PI * 2 - Math.PI / 2;
+      var r2 = R + 6 + bands[bi] * L;
+      g.strokeStyle = 'hsl(' + hue(bi) + ',78%,' + (45 + bands[bi] * 22) + '%)';
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * (R + 6), cy + Math.sin(a) * (R + 6)); g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); g.stroke();
+    }
+    g.beginPath(); g.arc(cx, cy, R * 0.86, 0, 7);
+    g.fillStyle = 'hsla(178,70%,' + (18 + bass * 30) + '%,.9)'; g.fill();
+  } else {
+    an.getByteTimeDomainData(wave);
+    var mid = H / 2 + 14, amp = (H - 120) / 2 * Math.min(3, gain * 1.4), step = wave.length / W;
+    g.lineWidth = 3; g.lineJoin = 'round';
+    g.strokeStyle = 'hsl(' + (172 + bass * 110) + ',80%,62%)';
+    g.shadowColor = g.strokeStyle; g.shadowBlur = 14;
+    g.beginPath();
+    for (var px = 0; px < W; px += 2) {
+      var y = mid + (wave[Math.floor(px * step)] - 128) / 128 * amp;
+      if (px) g.lineTo(px, y); else g.moveTo(px, y);
+    }
+    g.stroke();
+    g.shadowBlur = 0;
+  }
+  requestAnimationFrame(frame);
+}
+
+/* панель кнопок тьмяніє, щоб не заважати; дотик повертає її */
+var idleT = null;
+function idle() { $('bar').classList.remove('dim'); clearTimeout(idleT); if (an) idleT = setTimeout(function () { $('bar').classList.add('dim'); }, 5000); }
+document.addEventListener('pointerdown', idle);
+
+Array.prototype.forEach.call(document.querySelectorAll('[data-m]'), function (b) {
+  b.classList.toggle('sel', b.dataset.m === mode);
+  b.onclick = function () {
+    mode = b.dataset.m;
+    try { localStorage.setItem('tt-viz-mode', mode); } catch (e) {}
+    Array.prototype.forEach.call(document.querySelectorAll('[data-m]'), function (x) { x.classList.toggle('sel', x === b); });
+  };
+});
+$('go').onclick = function () { start(); var w = setInterval(function () { if (an) { clearInterval(w); requestAnimationFrame(frame); } }, 50); };
+window.addEventListener('resize', size);
+size();
+</script>
+</body>
+</html>

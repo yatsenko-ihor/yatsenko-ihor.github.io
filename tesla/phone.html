@@ -82,7 +82,7 @@ function sigOpts() {
 }
 
 var LABEL = { connecting: 'З\'єднуюсь…', on: 'Авто підключено', off: 'Немає зв\'язку з авто' };
-var peer = null, conn = null, alive = false, rt = null, carPage = '';
+var tried = false, peer = null, conn = null, alive = false, rt = null, carPage = '';
 function setSt(s, why) {
   $('st').className = 'stat ' + s;
   $('stTxt').textContent = LABEL[s];
@@ -105,7 +105,7 @@ function dial() {
 function connect() {
   clearTimeout(rt);
   if (alive) return;
-  setSt('connecting');
+  if (!tried) { tried = true; setSt('connecting'); }   // далі статус міняють лише успіх або помилка, щоб не блимав
   if (peer && !peer.destroyed && !peer.disconnected) { dial(); schedule(); return; }
   if (peer) { try { peer.destroy(); } catch (e) {} }
   var p = peer = new Peer(sigOpts());

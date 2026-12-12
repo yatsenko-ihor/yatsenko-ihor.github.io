@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Спільна локація — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { -webkit-user-select: none; user-select: none; }
+  main { display: grid; grid-template-columns: 1fr 300px; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  .ctl { display: flex; flex-direction: column; gap: 12px; }
+  #toggle { min-height: 76px; font-size: 21px; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile { min-height: 84px; }
+  .tile b { font-size: 24px; }
+  .hint { color: var(--dim); font-size: 14px; line-height: 1.5; }
+  .qr { text-align: center; align-self: start; }
+  #qr { background: #fff; border-radius: 12px; padding: 6px; line-height: 0; }
+  #qr svg { width: 100%; height: auto; display: block; }
+  .qr p { color: var(--dim); font-size: 14px; margin: 12px 0 0; line-height: 1.4; }
+  .qr.off #qr { opacity: .12; }
+  @media (max-width: 620px) { main { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Спільна локація</h1>
+  <span id="st" class="stat"><i></i><span id="stTxt"></span></span>
+</nav>
+<main>
+  <div class="ctl">
+    <button class="btn main" id="toggle"></button>
+    <div class="tiles">
+      <div class="tile"><span>Глядачів зараз</span><b id="viewers">0</b></div>
+      <div class="tile"><span>GPS</span><b id="gps">–</b></div>
+    </div>
+    <button class="btn" id="rotate">Нове посилання (старе перестане працювати)</button>
+    <div class="hint">Той, хто відкриє посилання, бачить на карті, де ти їдеш, швидкість і напрямок — нічого більше. Позиція йде напряму з авто на його пристрій і ніде не зберігається. Трансляція працює, поки ввімкнена тут і відкрита будь-яка GPS-сторінка тулбокса (Панель, Гід, Ліміт, Геозони або ця).</div>
+  </div>
+  <div class="card qr" id="qrCard">
+    <div id="qr"></div>
+    <p id="qrNote"></p>
+  </div>
+</main>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var LABEL = { off: 'Вимкнено', connecting: 'З\'єднуюсь…', ready: 'Транслюється', err: 'Немає зв\'язку з сервером' };
+var CLS = { off: '', connecting: 'connecting', ready: 'on', err: 'err' };
+
+function drawQr() {
+  var qr = qrcode(0, 'M');
+  qr.addData(Share.viewerUrl());
+  qr.make();
+  $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  $('qr').dataset.url = Share.viewerUrl();
+}
+function paint() {
+  var on = Share.enabled(), s = Share.state();
+  $('toggle').textContent = on ? '■ Зупинити трансляцію' : 'Почати ділитись локацією';
+  $('toggle').className = 'btn ' + (on ? 'on' : 'main');
+  $('st').className = 'stat ' + CLS[s];
+  $('stTxt').textContent = LABEL[s];
+  $('viewers').textContent = Share.viewers();
+  $('qrCard').classList.toggle('off', !on);
+  $('qrNote').textContent = on ? 'Відскануй телефоном і перешли посилання тому, хто має бачити твою поїздку.' : 'Увімкни трансляцію, щоб посилання запрацювало.';
+}
+$('toggle').onclick = function () { Share.setEnabled(!Share.enabled()); paint(); };
+var armed = 0;
+$('rotate').onclick = function () {
+  if (Date.now() - armed > 4000) { armed = Date.now(); this.textContent = 'Точно змінити посилання?'; return; }
+  armed = 0;
+  Share.rotate(); drawQr();
+  this.textContent = 'Нове посилання (старе перестане працювати)';
+  paint();
+};
+Share.on(paint);
+Geo.on(function (f) { $('gps').innerHTML = '±' + Math.round(f.acc) + '<small>м</small>'; });
+Geo.onError(function (msg) { $('gps').textContent = '–'; $('qrNote').textContent = msg; });
+Geo.start();
+drawQr(); paint();
+setInterval(paint, 2000);
+</script>
+</body>
+</html>

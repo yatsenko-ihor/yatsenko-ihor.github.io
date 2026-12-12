@@ -3,6 +3,7 @@
   --accent: #3dd6c6; --rec: #ef5a6f; --ok: #2fbf8f; --warn: #e0a83a;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--text);

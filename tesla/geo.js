@@ -28,6 +28,7 @@ var Geo = (function () {
     if (c.heading != null && !isNaN(c.heading) && spd > 1) hdg = c.heading;
     fix = { t: t, lat: c.latitude, lon: c.longitude, alt: c.altitude, acc: c.accuracy, spd: spd, hdg: hdg };
     if (window.Zones) Zones.check(fix);
+    if (window.Share) Share.push(fix);
     subs.forEach(function (f) { try { f(fix); } catch (e) { console.error(e); } });
   }
   function fail(msg) { errs.forEach(function (f) { f(msg); }); }
