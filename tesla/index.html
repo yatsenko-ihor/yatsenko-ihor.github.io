@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0f1115; --card: #181b22; --line: #2a2f3a; --text: #eef0f5; --dim: #8f97aa;
+    --accent: #3dd6c6; --rec: #ef5a6f; --ok: #2fbf8f; --warn: #e0a83a;
+    --nav: 60px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  button, a { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+
+  nav {
+    height: var(--nav); display: flex; align-items: center; gap: 6px; padding: 0 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tab {
+    height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: transparent;
+    color: var(--dim); font-size: 17px; font-weight: 600; cursor: pointer; text-decoration: none;
+    display: inline-flex; align-items: center;
+  }
+  .tab.on { background: #232834; color: var(--text); }
+  .gps { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; color: var(--dim); font-size: 15px; }
+  .gps i { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
+  .gps.ok i { background: var(--ok); }
+  .gps.weak i { background: var(--warn); }
+  .gps.lost i { background: var(--rec); }
+  #clock { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 14px; }
+
+  main { height: calc(100% - var(--nav)); }
+  .view { display: none; height: 100%; }
+  .view.on { display: block; }
+
+  /* ---------- Панель ---------- */
+  #v-dash.on { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; padding: 14px; }
+  .speed {
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative;
+  }
+  #spd { font-size: min(34vh, 25vw); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  .speed.stale #spd { color: var(--dim); }
+  .unit { color: var(--dim); font-size: 20px; margin-top: 6px; }
+  #note { position: absolute; left: 14px; right: 14px; bottom: 14px; text-align: center; color: var(--warn); font-size: 15px; }
+  #note button {
+    margin-top: 8px; height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line);
+    background: #232834; cursor: pointer;
+  }
+  .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }
+  .tile {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px;
+    display: flex; flex-direction: column; justify-content: center; min-height: 0;
+  }
+  .tile b { font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .tile b small { font-size: 15px; font-weight: 500; color: var(--dim); margin-left: 4px; }
+  .tile span { color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
+  #spark { width: 100%; height: 54px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: block; }
+  #rec {
+    height: 64px; border-radius: 14px; border: 0; background: var(--accent); color: #04211f;
+    font-size: 20px; font-weight: 700; cursor: pointer;
+  }
+  #rec.on { background: var(--rec); color: #fff; }
+
+  /* ---------- Поїздки ---------- */
+  #v-trips { overflow-y: auto; padding: 14px; -webkit-overflow-scrolling: touch; }
+  .total { color: var(--dim); font-size: 15px; margin: 2px 4px 12px; }
+  .total b { color: var(--text); }
+  .row {
+    width: 100%; display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; align-items: center; gap: 10px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
+    margin-bottom: 10px; text-align: left; cursor: pointer; min-height: 64px;
+  }
+  .row .when { font-size: 17px; font-weight: 600; }
+  .row .num { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  .row .num small { color: var(--dim); font-size: 13px; font-weight: 500; margin-left: 3px; }
+  .empty { color: var(--dim); text-align: center; padding: 60px 20px; font-size: 17px; }
+
+  #detail .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+  #detail .bar h2 { font-size: 19px; margin: 0 auto 0 6px; }
+  .btn {
+    height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: #232834;
+    font-size: 16px; font-weight: 600; cursor: pointer;
+  }
+  .btn.danger { color: var(--rec); }
+  .dgrid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; }
+  #track { width: 100%; height: 330px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: block; }
+  .dside { display: flex; flex-direction: column; gap: 10px; }
+  .dside .tiles { flex: none; }
+  .dside .tile { padding: 8px 12px; }
+  .dside .tile b { font-size: 24px; }
+  #prof { width: 100%; height: 86px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: block; }
+  .cap { color: var(--dim); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin: 2px 4px -4px; }
+
+  @media (max-width: 620px) {
+    body { overflow: auto; }
+    main { height: auto; }
+    #v-dash.on { grid-template-columns: 1fr; }
+    .speed { padding: 30px 0 60px; }
+    #spd { font-size: 40vw; }
+    .dgrid { grid-template-columns: 1fr; }
+    .row { grid-template-columns: 1fr 1fr; }
+    #clock { display: none; }
+  }
+</style>
+</head>
+<body>
+<nav>
+  <button class="tab on" data-v="dash">Панель</button>
+  <button class="tab" data-v="trips">Поїздки</button>
+  <a class="tab" href="../tesla-lab.html">Діагностика</a>
+  <span id="gps" class="gps"><i></i><span id="gpsTxt">GPS…</span></span>
+  <span id="clock"></span>
+</nav>
+
+<main>
+  <section id="v-dash" class="view on">
+    <div class="speed stale" id="speedBox">
+      <div id="spd">–</div>
+      <div class="unit">км/год</div>
+      <div id="note" hidden></div>
+    </div>
+    <div class="side">
+      <div class="tiles">
+        <div class="tile"><span>Курс</span><b id="hdg">–</b></div>
+        <div class="tile"><span>Висота</span><b id="alt">–</b></div>
+        <div class="tile"><span>Відстань</span><b id="dist">–</b></div>
+        <div class="tile"><span>Час</span><b id="dur">–</b></div>
+        <div class="tile"><span>Середня</span><b id="avg">–</b></div>
+        <div class="tile"><span>Макс.</span><b id="max">–</b></div>
+      </div>
+      <canvas id="spark"></canvas>
+      <button id="rec">Почати поїздку</button>
+    </div>
+  </section>
+
+  <section id="v-trips" class="view">
+    <div id="list"></div>
+    <div id="detail" hidden>
+      <div class="bar">
+        <button class="btn" id="back">← Назад</button>
+        <h2 id="dTitle"></h2>
+        <button class="btn" id="gpxBtn">GPX</button>
+        <button class="btn danger" id="delBtn">Видалити</button>
+      </div>
+      <div class="dgrid">
+        <canvas id="track"></canvas>
+        <div class="dside">
+          <div class="tiles">
+            <div class="tile"><span>Відстань</span><b id="dDist"></b></div>
+            <div class="tile"><span>Час</span><b id="dDur"></b></div>
+            <div class="tile"><span>У русі</span><b id="dMov"></b></div>
+            <div class="tile"><span>Середня</span><b id="dAvg"></b></div>
+            <div class="tile"><span>Макс.</span><b id="dMax"></b></div>
+            <div class="tile"><span>Висота</span><b id="dAlt"></b></div>
+          </div>
+          <div class="cap">Швидкість</div>
+          <canvas id="prof"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+
+var $ = function (id) { return document.getElementById(id); };
+var DEMO = /[?&]demo/.test(location.search);
+var WIND = ['Пн', 'ПнСх', 'Сх', 'ПдСх', 'Пд', 'ПдЗх', 'Зх', 'ПнЗх'];
+var MONTHS = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'];
+
+/* ---------- утиліти ---------- */
+function hav(a, b, c, d) {
+  var R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r;
+  var s = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) * Math.sin(y / 2);
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+function p2(n) { return (n < 10 ? '0' : '') + n; }
+function fmtDur(ms) {
+  var s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? h + ':' + p2(m) + ':' + p2(s % 60) : m + ':' + p2(s % 60);
+}
+function fmtKm(m) { return (m / 1000).toFixed(m < 100000 ? 1 : 0).replace('.', ','); }
+function fmtWhen(t) {
+  var d = new Date(t);
+  return d.getDate() + ' ' + MONTHS[d.getMonth()] + ', ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+}
+function val(id, v, unit) { $(id).innerHTML = v + (unit ? '<small>' + unit + '</small>' : ''); }
+function avgKmh(t) {
+  var ms = t.moving > 5000 ? t.moving : ((t.end || Date.now()) - t.start);
+  return ms > 0 ? t.dist / (ms / 1000) * 3.6 : 0;
+}
+
+/* ---------- IndexedDB ---------- */
+var dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise(function (res, rej) {
+    var rq = indexedDB.open('tesla-toolbox', 1);
+    rq.onupgradeneeded = function () { rq.result.createObjectStore('trips', { keyPath: 'id' }); };
+    rq.onsuccess = function () { res(rq.result); };
+    rq.onerror = function () { rej(rq.error); };
+  });
+  return dbp;
+}
+function tx(mode, fn) {
+  return db().then(function (d) {
+    return new Promise(function (res, rej) {
+      var t = d.transaction('trips', mode), r = fn(t.objectStore('trips'));
+      t.oncomplete = function () { res(r && r.result); };
+      t.onerror = function () { rej(t.error); };
+      t.onabort = function () { rej(t.error); };
+    });
+  });
+}
+function putTrip(t) { return tx('readwrite', function (s) { return s.put(t); }).catch(function (e) { console.error('save', e); }); }
+function allTrips() { return tx('readonly', function (s) { return s.getAll(); }); }
+function delTrip(id) { return tx('readwrite', function (s) { return s.delete(id); }); }
+
+/* ---------- GPS ---------- */
+var fix = null;          // остання позиція
+var ref = null;          // опорна точка для розрахунку швидкості, якщо браузер її не дає
+var derived = 0;
+var lastHdg = null;
+
+function onPos(p) {
+  var c = p.coords, t = Date.now();
+  if (!ref) ref = { t: t, lat: c.latitude, lon: c.longitude };
+  else if (t - ref.t >= 1000) {
+    var d = hav(ref.lat, ref.lon, c.latitude, c.longitude);
+    derived = d < 1.5 ? 0 : d / ((t - ref.t) / 1000);
+    ref = { t: t, lat: c.latitude, lon: c.longitude };
+  }
+  var spd = (c.speed != null && !isNaN(c.speed)) ? c.speed : derived;
+  if (c.heading != null && !isNaN(c.heading) && spd > 1) lastHdg = c.heading;
+  fix = { t: t, lat: c.latitude, lon: c.longitude, alt: c.altitude, acc: c.accuracy, spd: spd };
+  $('note').hidden = true;
+  feedTrip(fix);
+  paint();
+}
+function onErr(e) {
+  var why = ['', 'Доступ до геолокації заборонено', 'Позиція недоступна', 'GPS не відповідає'][e.code] || e.message;
+  var n = $('note');
+  n.hidden = false;
+  n.innerHTML = '';
+  n.appendChild(document.createTextNode(why));
+  n.appendChild(document.createElement('br'));
+  var b = document.createElement('button');
+  b.textContent = 'Спробувати ще';
+  b.onclick = startGps;
+  n.appendChild(b);
+}
+var watchId = null;
+function startGps() {
+  if (DEMO) return;
+  if (!navigator.geolocation) { onErr({ code: 0, message: 'Геолокація не підтримується' }); return; }
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+}
+
+/* ---------- запис поїздки ---------- */
+var trip = null, lastPt = null, lastTick = 0, lastSave = 0, wl = null;
+
+function wake(on) {
+  if (!('wakeLock' in navigator)) return;
+  if (on) navigator.wakeLock.request('screen').then(function (l) { wl = l; }).catch(function () {});
+  else if (wl) { wl.release().catch(function () {}); wl = null; }
+}
+function startTrip() {
+  var now = Date.now();
+  trip = { id: now, start: now, end: null, dist: 0, max: 0, moving: 0, points: [] };
+  lastPt = null; lastTick = 0; lastSave = now;
+  putTrip(trip);
+  wake(true);
+  if (fix) feedTrip(fix);
+  paint();
+}
+function stopTrip() {
+  var t = trip;
+  trip = null;
+  wake(false);
+  t.end = Date.now();
+  var done = (t.points.length < 2 || t.dist < 20) ? delTrip(t.id) : putTrip(t);
+  done.then(function () { if ($('v-trips').classList.contains('on')) renderList(); });
+  paint();
+}
+function feedTrip(f) {
+  if (!trip || f.acc > 50) return;
+  var kmh = f.spd * 3.6;
+  if (kmh > trip.max) trip.max = kmh;
+  if (lastTick && f.spd > 0.8) trip.moving += Math.min(f.t - lastTick, 5000);
+  lastTick = f.t;
+  var pt = [f.t, f.lat, f.lon, f.alt, Math.round(kmh * 10) / 10];
+  if (!lastPt) { trip.points.push(pt); lastPt = pt; }
+  else {
+    var d = hav(lastPt[1], lastPt[2], f.lat, f.lon), dt = f.t - lastPt[0];
+    if (d >= 5 && dt >= 1000) { trip.dist += d; trip.points.push(pt); lastPt = pt; }
+    else if (dt >= 30000) { trip.points.push(pt); lastPt = [f.t, lastPt[1], lastPt[2]]; }
+  }
+  if (f.t - lastSave > 15000) { lastSave = f.t; putTrip(trip); }
+}
+// Поїздки, що лишились відкритими після перезавантаження сторінки, закриваємо
+function closeOrphans() {
+  return allTrips().then(function (list) {
+    list.forEach(function (t) {
+      if (t.end == null) {
+        t.end = t.points.length ? t.points[t.points.length - 1][0] : t.start;
+        if (t.points.length < 2 || t.dist < 20) delTrip(t.id); else putTrip(t);
+      }
+    });
+  }).catch(function () {});
+}
+
+/* ---------- малювання ---------- */
+function prep(cv) {
+  var r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  var g = cv.getContext('2d');
+  g.setTransform(d, 0, 0, d, 0, 0);
+  return { g: g, w: r.width, h: r.height };
+}
+function drawSeries(cv, vals) {
+  var o = prep(cv), g = o.g;
+  g.clearRect(0, 0, o.w, o.h);
+  if (vals.length < 2) return;
+  var mx = 10, i;
+  for (i = 0; i < vals.length; i++) if (vals[i] > mx) mx = vals[i];
+  g.beginPath();
+  for (i = 0; i < vals.length; i++) {
+    var x = i / (vals.length - 1) * o.w, y = o.h - 3 - (vals[i] / mx) * (o.h - 8);
+    if (i) g.lineTo(x, y); else g.moveTo(x, y);
+  }
+  g.strokeStyle = '#3dd6c6'; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
+  g.lineTo(o.w, o.h); g.lineTo(0, o.h); g.closePath();
+  g.fillStyle = 'rgba(61,214,198,.12)'; g.fill();
+}
+function drawTrack(cv, pts) {
+  var o = prep(cv), g = o.g, pad = 26;
+  g.clearRect(0, 0, o.w, o.h);
+  if (pts.length < 2) return;
+  var k = Math.cos(pts[0][1] * Math.PI / 180), x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  var xy = pts.map(function (p) {
+    var x = p[2] * k, y = p[1];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    return [x, y];
+  });
+  var sc = Math.min((o.w - 2 * pad) / Math.max(x1 - x0, 1e-6), (o.h - 2 * pad) / Math.max(y1 - y0, 1e-6));
+  var ox = (o.w - (x1 - x0) * sc) / 2, oy = (o.h - (y1 - y0) * sc) / 2;
+  function P(q) { return [ox + (q[0] - x0) * sc, o.h - oy - (q[1] - y0) * sc]; }
+  g.beginPath();
+  xy.forEach(function (q, i) { var a = P(q); if (i) g.lineTo(a[0], a[1]); else g.moveTo(a[0], a[1]); });
+  g.strokeStyle = '#3dd6c6'; g.lineWidth = 3; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke();
+  function dot(q, color, label) {
+    var a = P(q);
+    g.beginPath(); g.arc(a[0], a[1], 9, 0, 7); g.fillStyle = color; g.fill();
+    g.fillStyle = '#0f1115'; g.font = '700 11px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(label, a[0], a[1] + 0.5);
+  }
+  dot(xy[0], '#2fbf8f', 'A');
+  dot(xy[xy.length - 1], '#ef5a6f', 'B');
+  g.fillStyle = '#8f97aa'; g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'top';
+  g.fillText('Пн ↑', o.w - 10, 10);
+}
+
+/* ---------- панель ---------- */
+var spark = [];
+function paint() {
+  var now = Date.now(), stale = !fix || now - fix.t > 5000;
+  $('speedBox').classList.toggle('stale', stale);
+  $('spd').textContent = fix ? Math.round(stale ? 0 : fix.spd * 3.6) : '–';
+  var g = $('gps');
+  if (!fix) { g.className = 'gps'; $('gpsTxt').textContent = 'GPS…'; }
+  else if (stale) { g.className = 'gps lost'; $('gpsTxt').textContent = 'Немає сигналу'; }
+  else { g.className = 'gps ' + (fix.acc <= 15 ? 'ok' : 'weak'); $('gpsTxt').textContent = 'GPS ±' + Math.round(fix.acc) + ' м'; }
+
+  if (lastHdg != null) val('hdg', WIND[Math.round(lastHdg / 45) % 8], Math.round(lastHdg) + '°'); else val('hdg', '–');
+  if (fix && fix.alt != null) val('alt', Math.round(fix.alt), 'м'); else val('alt', '–');
+
+  var r = $('rec');
+  r.classList.toggle('on', !!trip);
+  r.textContent = trip ? '■ Завершити поїздку' : 'Почати поїздку';
+  if (trip) {
+    val('dist', fmtKm(trip.dist), 'км');
+    val('dur', fmtDur(now - trip.start));
+    val('avg', Math.round(avgKmh(trip)), 'км/год');
+    val('max', Math.round(trip.max), 'км/год');
+  } else { val('dist', '–'); val('dur', '–'); val('avg', '–'); val('max', '–'); }
+}
+function tick() {
+  var d = new Date();
+  $('clock').textContent = p2(d.getHours()) + ':' + p2(d.getMinutes());
+  spark.push(fix && Date.now() - fix.t < 5000 ? fix.spd * 3.6 : 0);
+  if (spark.length > 180) spark.shift();
+  paint();
+  if ($('v-dash').classList.contains('on')) drawSeries($('spark'), spark);
+}
+
+/* ---------- список і деталі ---------- */
+var cur = null, delArmed = 0;
+function renderList() {
+  $('detail').hidden = true;
+  var box = $('list');
+  box.hidden = false;
+  allTrips().then(function (list) {
+    list = list.filter(function (t) { return t.end != null; }).sort(function (a, b) { return b.start - a.start; });
+    box.innerHTML = '';
+    if (!list.length) {
+      var e = document.createElement('div');
+      e.className = 'empty';
+      e.textContent = 'Поїздок ще немає. Натисни «Почати поїздку» на панелі.';
+      box.appendChild(e);
+      return;
+    }
+    var sum = list.reduce(function (s, t) { return s + t.dist; }, 0);
+    var tot = document.createElement('div');
+    tot.className = 'total';
+    tot.innerHTML = 'Поїздок: <b>' + list.length + '</b> · разом <b>' + fmtKm(sum) + ' км</b>';
+    box.appendChild(tot);
+    list.forEach(function (t) {
+      var b = document.createElement('button');
+      b.className = 'row';
+      b.innerHTML = '<span class="when">' + fmtWhen(t.start) + '</span>' +
+        '<span class="num">' + fmtKm(t.dist) + '<small>км</small></span>' +
+        '<span class="num">' + fmtDur(t.end - t.start) + '</span>' +
+        '<span class="num">' + Math.round(avgKmh(t)) + '<small>км/год</small></span>';
+      b.onclick = function () { showTrip(t); };
+      box.appendChild(b);
+    });
+  });
+}
+function showTrip(t) {
+  cur = t; delArmed = 0;
+  $('delBtn').textContent = 'Видалити';
+  $('list').hidden = true;
+  $('detail').hidden = false;
+  $('dTitle').textContent = fmtWhen(t.start);
+  val('dDist', fmtKm(t.dist), 'км');
+  val('dDur', fmtDur(t.end - t.start));
+  val('dMov', fmtDur(t.moving));
+  val('dAvg', Math.round(avgKmh(t)), 'км/год');
+  val('dMax', Math.round(t.max), 'км/год');
+  var lo = Infinity, hi = -Infinity;
+  t.points.forEach(function (p) { if (p[3] != null) { if (p[3] < lo) lo = p[3]; if (p[3] > hi) hi = p[3]; } });
+  if (isFinite(lo)) val('dAlt', Math.round(lo) + '–' + Math.round(hi), 'м'); else val('dAlt', '–');
+  drawTrack($('track'), t.points);
+  drawSeries($('prof'), t.points.map(function (p) { return p[4] || 0; }));
+}
+function gpx(t) {
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Tesla Toolbox" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>' +
+    new Date(t.start).toISOString() + '</name><trkseg>' + t.points.map(function (p) {
+      return '<trkpt lat="' + p[1].toFixed(6) + '" lon="' + p[2].toFixed(6) + '">' +
+        (p[3] != null ? '<ele>' + p[3].toFixed(1) + '</ele>' : '') + '<time>' + new Date(p[0]).toISOString() + '</time></trkpt>';
+    }).join('') + '</trkseg></trk></gpx>';
+}
+
+/* ---------- події ---------- */
+Array.prototype.forEach.call(document.querySelectorAll('button.tab'), function (b) {
+  b.onclick = function () {
+    Array.prototype.forEach.call(document.querySelectorAll('button.tab'), function (x) { x.classList.toggle('on', x === b); });
+    Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) { v.classList.toggle('on', v.id === 'v-' + b.dataset.v); });
+    if (b.dataset.v === 'trips') renderList(); else tick();
+  };
+});
+$('rec').onclick = function () { if (trip) stopTrip(); else startTrip(); };
+$('back').onclick = renderList;
+$('gpxBtn').onclick = function () {
+  var a = document.createElement('a'), d = new Date(cur.start);
+  a.href = URL.createObjectURL(new Blob([gpx(cur)], { type: 'application/gpx+xml' }));
+  a.download = 'trip-' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + '.gpx';
+  document.body.appendChild(a); a.click(); a.remove();
+};
+$('delBtn').onclick = function () {
+  if (Date.now() - delArmed < 4000) { delTrip(cur.id).then(renderList); return; }
+  delArmed = Date.now();
+  this.textContent = 'Точно видалити?';
+  var btn = this;
+  setTimeout(function () { btn.textContent = 'Видалити'; }, 4000);
+};
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible' && trip) wake(true);
+  if (document.visibilityState === 'hidden' && trip) putTrip(trip);
+});
+window.addEventListener('pagehide', function () { if (trip) putTrip(trip); });
+window.addEventListener('resize', tick);
+
+/* ---------- демо-режим (?demo) для перевірки без GPS ---------- */
+if (DEMO) {
+  var k = 0, dLat = 50.0, dLon = 8.0;
+  setInterval(function () {
+    k++;
+    var v = (Math.sin(k / 40) + 1) * 16 + 3, a = k / 60;
+    dLat += v * 0.5 / 111320 * Math.cos(a);
+    dLon += v * 0.5 / (111320 * Math.cos(dLat * Math.PI / 180)) * Math.sin(a);
+    onPos({ coords: { latitude: dLat, longitude: dLon, accuracy: 3, altitude: 120 + Math.sin(k / 30) * 15, speed: v,
+      heading: ((a * 180 / Math.PI) % 360 + 360) % 360 } });
+  }, 500);
+}
+
+/* ---------- старт ---------- */
+closeOrphans();
+startGps();
+tick();
+setInterval(tick, 1000);
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(function () {});
+}
+</script>
+</body>
+</html>
