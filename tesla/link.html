@@ -76,6 +76,7 @@
 <script src="ice.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="diag.js"></script>
+<script src="linkify.js"></script>
 <script src="car-link.js"></script>
 <script>
 'use strict';
@@ -94,14 +95,14 @@ function render(list) {
   }
   list.forEach(function (it) {
     var d = document.createElement('div'); d.className = 'item';
-    var t = document.createElement('div'); t.className = 'txt'; t.textContent = it.v; d.appendChild(t);
+    var t = document.createElement('div'); t.className = 'txt'; Linkify.into(t, it.v); d.appendChild(t);
     var row = document.createElement('div'); row.className = 'row';
     var tm = document.createElement('time'), dt = new Date(it.id);
     tm.textContent = p2(dt.getHours()) + ':' + p2(dt.getMinutes());
     row.appendChild(tm);
     var v = it.v.trim();
     if (/^https?:\/\/\S+$/i.test(v)) {
-      var a = document.createElement('a'); a.className = 'btn main'; a.href = v; a.textContent = 'Відкрити';
+      var a = document.createElement('a'); a.className = 'btn main'; a.href = v; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Відкрити';
       row.appendChild(a);
     }
     var c = document.createElement('button'); c.className = 'btn'; c.textContent = 'Копіювати';

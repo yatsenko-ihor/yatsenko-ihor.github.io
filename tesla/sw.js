@@ -1,9 +1,9 @@
 // Tesla Toolbox: спершу мережа (щоб оновлення приходили одразу), без мережі — кеш.
-var CACHE = 'tesla-toolbox-v18';
+var CACHE = 'tesla-toolbox-v19';
 var SHELL = ['./', 'index.html', 'drive.html', 'link.html', 'gmeter.html', 'phone.html', 'guide.html', 'limit.html', 'zones.html', 'share.html', 'where.html', 'viz.html',
   'common.css', 'trips.js', 'car-link.js', 'geo.js', 'zones.js', 'share.js', 'diag.js', 'ice.js', 'nav.js', 'theme.js', 'look.html', 'rain.html', 'autobahn.html', 'planes.html', 'country.html', 'stops.html', 'eco.html',
   'shell.js', 'data.html', 'status.html', 'profiles.html', 'accel.html', 'weather.html', 'chargers.html', 'radio.html', 'board.html', 'park.html', 'arrive.html', 'ttt.html', 'convoy.html',
-  'osm.js', 'limitlog.js', 'limitcore.js', 'countries.js', 'over.html', 'marks.html', 'recent.html', 'bridges.html', 'around.html', 'ahead.html', 'wind.html', 'sos.html', 'signs.html', 'plates.html', 'openhours.js', 'prestore.js', 'routes.html', 'plan.html', 'drivers.html', 'home.html', 'walk.html', 'adventure.html', 'commute.html', 'prefetch.html', 'map.html', 'panel.html', 'arcade.html', 'hockey.html', 'reaction.html', 'booth.html', 'songs.html',
+  'osm.js', 'limitlog.js', 'limitcore.js', 'countries.js', 'over.html', 'marks.html', 'recent.html', 'bridges.html', 'around.html', 'ahead.html', 'wind.html', 'sos.html', 'signs.html', 'plates.html', 'openhours.js', 'linkify.js', 'prestore.js', 'routes.html', 'plan.html', 'drivers.html', 'home.html', 'walk.html', 'adventure.html', 'commute.html', 'prefetch.html', 'map.html', 'panel.html', 'arcade.html', 'hockey.html', 'reaction.html', 'booth.html', 'songs.html',
   'vendor/peerjs.min.js', 'vendor/qrcode.js', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', function (e) {

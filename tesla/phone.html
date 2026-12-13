@@ -64,6 +64,12 @@
     <p class="note" id="sendNote"></p>
   </section>
 
+  <section id="sentSec" hidden>
+    <h2>Надіслано в авто</h2>
+    <div id="sent"></div>
+    <button class="btn" id="sentClr" style="margin-top:8px">Очистити список</button>
+  </section>
+
   <section>
     <h2>План поїздки</h2>
     <textarea id="planTxt" placeholder="Адреси, по одній у рядку"></textarea>
@@ -122,6 +128,7 @@
   </section>
 </main>
 
+<script src="linkify.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="ice.js"></script>
 <script src="diag.js"></script>
@@ -230,12 +237,12 @@ function onData(m) {
   if (m.t === 'part') onPart(m);
   else if (m.t === 'backup') gotBackup(m);
   else if (m.t === 'hello') carPage = m.page;
-  else if (m.t === 'ack') { $('sendNote').textContent = 'Надіслано ✓'; $('txt').value = ''; }
+  else if (m.t === 'ack') { $('sendNote').textContent = 'Надіслано ✓'; addSent('text', pendingText); pendingText = ''; $('txt').value = ''; }
   else if (m.t === 'trips') renderTrips(m.list || []);
   else if (m.t === 'gpx') gotGpx(m);
   else if (m.t === 'place') gotPlace(m);
-  else if (m.t === 'plan-ok') { $('planNote').textContent = 'Надіслано: ' + m.n + ' ✓'; $('planTxt').value = ''; }
-  else if (m.t === 'song-ok') { $('songNote').textContent = 'Надіслано ✓'; $('songTitle').value = ''; $('songText').value = ''; }
+  else if (m.t === 'plan-ok') { $('planNote').textContent = 'Надіслано: ' + m.n + ' ✓'; addSent('plan', pendingPlan.join('\n')); pendingPlan = []; $('planTxt').value = ''; }
+  else if (m.t === 'song-ok') { $('songNote').textContent = 'Надіслано ✓'; addSent('song', pendingSong); pendingSong = ''; $('songTitle').value = ''; $('songText').value = ''; }
   else if (m.t === 'photo' && typeof m.data === 'string' && /^data:image\/jpeg;base64,/.test(m.data)) gotPhoto(m);
 }
 
@@ -291,13 +298,13 @@ $('bkFile').onchange = function () {
 $('planSend').onclick = function () {
   var l = $('planTxt').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 30);
   if (!l.length) return; if (!say('Спершу дочекайся з\'єднання з авто.')) return;
-  conn.send({ t: 'plan', list: l }); $('planNote').textContent = 'Надсилаю…';
+  pendingPlan = l; conn.send({ t: 'plan', list: l }); $('planNote').textContent = 'Надсилаю…';
 };
 $('songSend').onclick = function () {
   var t = $('songTitle').value.trim(), x = $('songText').value;
   if (!x.trim()) return; if (!say('Спершу дочекайся з\'єднання з авто.')) return;
   if (x.length > 40000) { $('songNote').textContent = 'Текст задовгий.'; return; }
-  conn.send({ t: 'song', title: t || 'Без назви', text: x }); $('songNote').textContent = 'Надсилаю…';
+  pendingSong = (t || 'Без назви'); conn.send({ t: 'song', title: t || 'Без назви', text: x }); $('songNote').textContent = 'Надсилаю…';
 };
 Array.prototype.forEach.call(document.querySelectorAll('[data-rc]'), function (b) {
   b.onclick = function () {
@@ -320,6 +327,23 @@ function gotPhoto(m) {
   var a = document.createElement('a'); a.className = 'btn main'; a.textContent = 'Зберегти фото'; a.href = m.data; a.download = String(m.name || 'tesla-photo.jpg').replace(/[^\w.\-]/g, '_'); box.appendChild(a);
   a.scrollIntoView({ block: 'center' });
 }
+
+/* ---------- історія надісланого ---------- */
+var SENT = [], pendingText = '', pendingPlan = [], pendingSong = '';
+try { SENT = JSON.parse(localStorage.getItem('tt-sent')) || []; } catch (e) {}
+function p2s(n) { return (n < 10 ? '0' : '') + n; }
+function paintSent() {
+  var box = $('sent'); box.innerHTML = ''; $('sentSec').hidden = !SENT.length;
+  SENT.forEach(function (it) {
+    var d = document.createElement('div'); d.className = 'trip'; d.style.cssText = 'display:block;word-break:break-word';
+    var h = document.createElement('small'); var t = new Date(it.id); h.style.color = 'var(--dim)'; h.textContent = { text: 'Текст', plan: 'План', song: 'Пісня' }[it.k] + ' · ' + p2s(t.getHours()) + ':' + p2s(t.getMinutes()) + ' · ' + t.getDate() + '.' + p2s(t.getMonth() + 1);
+    var b = document.createElement('div'); b.style.cssText = 'margin-top:4px;white-space:pre-wrap;font-size:16px'; Linkify.into(b, it.v);
+    d.appendChild(h); d.appendChild(b); box.appendChild(d);
+  });
+}
+function addSent(k, v) { if (!v) return; SENT.unshift({ id: Date.now(), k: k, v: String(v).slice(0, 2000) }); SENT = SENT.slice(0, 30); try { localStorage.setItem('tt-sent', JSON.stringify(SENT)); } catch (e) {} paintSent(); }
+$('sentClr').onclick = function () { SENT = []; try { localStorage.removeItem('tt-sent'); } catch (e) {} paintSent(); };
+paintSent();
 function say(why) { if (!alive) { $('why').textContent = why; return false; } return true; }
 
 $('send').onclick = function () {
@@ -327,7 +351,7 @@ $('send').onclick = function () {
   if (!v) return;
   if (!say('Спершу дочекайся з\'єднання з авто.')) return;
   $('sendNote').textContent = 'Надсилаю…';
-  conn.send({ t: 'text', v: v });
+  pendingText = v; conn.send({ t: 'text', v: v });
 };
 
 /* ---------- поїздки ---------- */

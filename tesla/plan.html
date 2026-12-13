@@ -38,6 +38,7 @@
 </main>
 <script src="vendor/peerjs.min.js"></script>
 <script src="ice.js"></script>
+<script src="linkify.js"></script>
 <script src="car-link.js"></script>
 <script src="nav.js"></script>
 <script>
@@ -48,6 +49,7 @@ function get() { try { return JSON.parse(localStorage.getItem('tt-plan')) || [];
 function put(l) { try { localStorage.setItem('tt-plan', JSON.stringify(l)); } catch (e) {} paint(); }
 function parseLL(s) { var m = /(-?\d{1,2}\.\d+)\s*[,; ]\s*(-?\d{1,3}\.\d+)/.exec(s); return m ? { lat: +m[1], lon: +m[2], title: s.slice(0, 60) } : null; }
 function open(p, b) {
+  if (Linkify.isUrl(p.q)) { window.open(p.q.trim(), '_blank', 'noopener'); return; }
   var ll = parseLL(p.q); if (ll) { NavSend.go(ll); return; }
   b.textContent = 'Шукаю…';
   fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=uk&q=' + encodeURIComponent(p.q)).then(function (r) { return r.json(); }).then(function (j) {
@@ -61,8 +63,8 @@ function paint() {
   if (!l.length) { box.innerHTML = '<div class="msg">Порожньо. Додай тут або надішли з телефона.</div>'; return; }
   l.forEach(function (p, i) {
     var r = document.createElement('div'); r.className = 'row' + (p.done ? ' done' : '');
-    r.innerHTML = '<div class="txt"><b></b></div>'; r.querySelector('b').textContent = p.q;
-    var a = document.createElement('button'); a.className = 'btn main'; a.textContent = NavSend.label(); a.onclick = function () { open(p, a); };
+    r.innerHTML = '<div class="txt"><b></b></div>'; Linkify.into(r.querySelector('b'), p.q);
+    var a = document.createElement('button'); a.className = 'btn main'; a.textContent = Linkify.isUrl(p.q) ? 'Відкрити' : NavSend.label(); a.onclick = function () { open(p, a); };
     var d = document.createElement('button'); d.className = 'btn'; d.textContent = p.done ? '↺' : '✓'; d.onclick = function () { l[i].done = !l[i].done; put(l); };
     var x = document.createElement('button'); x.className = 'btn'; x.textContent = '✕'; x.onclick = function () { l.splice(i, 1); put(l); };
     r.appendChild(a); r.appendChild(d); r.appendChild(x); box.appendChild(r);
