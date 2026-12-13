@@ -48,6 +48,15 @@
     <button class="btn" id="direct" style="width:100%;margin-top:12px">Прямий режим</button>
     <p id="directNote">Якщо телефон не з'єднується, а авто сидить на його Wi-Fi. Попросить доступ до мікрофона: звук не записується, дозвіл лише відкриває браузеру адреси локальної мережі.</p>
   </div>
+  <div class="card" id="clipCard">
+    <div class="cap">Із авто на телефон</div>
+    <textarea id="clipTxt" placeholder="Текст або посилання, щоб відкрити чи скопіювати на телефоні" style="width:100%;height:84px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:17px"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="clipPaste">Вставити з буфера авто</button>
+      <button class="btn main" id="clipSend">Надіслати на телефон</button>
+    </div>
+    <p id="clipNote" style="margin:8px 0 0;font-size:14px;color:var(--dim)"></p>
+  </div>
   <div class="inbox">
     <div class="cap">Отримано з телефона</div>
     <div id="items"></div>
@@ -172,6 +181,18 @@ $('direct').onclick = function () {
 };
 
 CarLink.on('status', function (s) { $('st').className = 'stat ' + s; $('stTxt').textContent = CarLink.label(s); });
+
+/* ---------- буфер обміну: авто → телефон ---------- */
+$('clipPaste').onclick = function () {
+  if (!navigator.clipboard || !navigator.clipboard.readText) { $('clipNote').textContent = 'Браузер авто не дає читати буфер. Встав текст у поле вручну (довгий дотик).'; return; }
+  navigator.clipboard.readText().then(function (t) { $('clipTxt').value = String(t).slice(0, 5000); $('clipNote').textContent = t ? 'Вставлено.' : 'У буфері порожньо.'; }, function () { $('clipNote').textContent = 'Немає дозволу на буфер. Встав текст у поле вручну.'; });
+};
+$('clipSend').onclick = function () {
+  var v = $('clipTxt').value.trim(); if (!v) return;
+  if (!CarLink.send({ t: 'clip', v: v.slice(0, 5000) })) { $('clipNote').textContent = 'Телефон не підключено. Відкрий сторінку Тулбокса на телефоні.'; return; }
+  $('clipNote').textContent = 'Надсилаю…';
+};
+CarLink.on('msg', function (m) { if (m && m.t === 'clip-ok') { $('clipNote').textContent = 'Надіслано ✓ Телефон отримав.'; $('clipTxt').value = ''; } });
 CarLink.on('inbox', render);
 render(CarLink.inbox());
 Diag.setup({ role: 'car', button: $('diagBtn'), info: function () {

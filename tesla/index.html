@@ -45,6 +45,17 @@
   .bar2 { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
   .bar2 .btn { min-height: 44px; }
   body.editing #edit { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  #drvgrid { display: none; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  body.driver #drvgrid { display: grid; }
+  #drvgrid .app { min-height: 150px; font-size: 20px; }
+  #drvgrid .app svg { width: 52px; height: 52px; }
+  body.driver main > *:not(#drvgrid):not(.bar2):not(#drvHead) { display: none !important; }
+  body.driver #edit { display: none; }
+  #drvHead { display: none; margin: 0 4px 10px; color: var(--dim); font-size: 15px; }
+  body.driver #drvHead { display: block; }
+  #drv.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .app .ctl b.star.on { background: var(--accent); color: var(--on-accent); }
+  .app.drvsel { outline: 2px solid var(--accent); outline-offset: -2px; }
   .section-off { display: none !important; }
   #clock { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 6px; }
 </style>
@@ -56,6 +67,8 @@
   <span id="clock"></span>
 </nav>
 <main>
+  <div id="drvHead">Режим водія: лише шість головних плиток. Кнопка внизу повертає все.</div>
+  <div class="grid" id="drvgrid" data-fixed></div>
   <input id="q" type="search" placeholder="Знайти застосунок…" autocomplete="off">
   <div id="quick"></div>
   <div id="msg0" class="note" hidden>Нічого не знайдено</div>
@@ -142,7 +155,7 @@
   </div>
 
   <div class="legend"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg><span>працює без інтернету (після першого відкриття тулбокса з мережею)</span></div>
-  <div class="bar2"><button class="btn" id="edit">Змінити</button><span class="note" id="editNote" hidden>Стрілки міняють місце плитки, хрестик ховає її. Приховані плитки видно лише тут.</span></div>
+  <div class="bar2"><button class="btn" id="edit">Змінити</button><button class="btn" id="drv">Режим водія</button><span class="note" id="editNote" hidden>Стрілки міняють місце плитки, хрестик ховає її. Приховані плитки видно лише тут.</span></div>
 </main>
 
 <script src="trips.js"></script>
@@ -153,7 +166,7 @@
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
 var HOME = { order: [], hidden: [] };
-try { var h0 = JSON.parse(localStorage.getItem('tt-home')); if (h0) { HOME.order = h0.order || []; HOME.hidden = h0.hidden || []; } } catch (e) {}
+try { var h0 = JSON.parse(localStorage.getItem('tt-home')); if (h0) { HOME.order = h0.order || []; HOME.hidden = h0.hidden || []; HOME.drv = !!h0.drv; HOME.drvTiles = Array.isArray(h0.drvTiles) ? h0.drvTiles.filter(function (x) { return /^[a-z0-9-]+\.html$/.test(x); }) : []; } } catch (e) {}
 function saveHome() { try { localStorage.setItem('tt-home', JSON.stringify(HOME)); } catch (e) {} }
 function grids() { return Array.prototype.slice.call(document.querySelectorAll('main > .grid:not([data-fixed])')); }
 var TILES = 'main > .grid:not([data-fixed]) .app';
@@ -196,7 +209,7 @@ function addCtl() {
   Array.prototype.forEach.call(document.querySelectorAll(TILES), function (a) {
     if (a.querySelector('.ctl')) return;
     var c = document.createElement('span'); c.className = 'ctl';
-    [['l', '←'], ['r', '→'], ['h', '✕']].forEach(function (x) { var b = document.createElement('b'); b.dataset.a = x[0]; b.textContent = x[1]; c.appendChild(b); });
+    [['l', '←'], ['r', '→'], ['s', '★'], ['h', '✕']].forEach(function (x) { var b = document.createElement('b'); b.dataset.a = x[0]; if (x[0] === 's') b.className = 'star'; b.textContent = x[1]; c.appendChild(b); });
     a.appendChild(c);
   });
 }
@@ -208,6 +221,11 @@ document.addEventListener('click', function (e) {
     var a = b.closest('.app'), g = a.parentNode, act = b.dataset.a;
     if (act === 'l' && a.previousElementSibling) g.insertBefore(a, a.previousElementSibling);
     else if (act === 'r' && a.nextElementSibling) g.insertBefore(a.nextElementSibling, a);
+    else if (act === 's') {
+      var hh = hrefOf(a), cl = drvList(), ix = cl.indexOf(hh);
+      if (ix >= 0) cl.splice(ix, 1); else if (cl.length < 6) cl.push(hh); else { $('editNote').textContent = 'У режимі водія найбільше шість плиток. Спершу зніми зірочку з іншої.'; }
+      HOME.drvTiles = cl; drvMark();
+    }
     else if (act === 'h') {
       var h = hrefOf(a), i = HOME.hidden.indexOf(h);
       if (i >= 0) HOME.hidden.splice(i, 1); else HOME.hidden.push(h);
@@ -221,7 +239,7 @@ document.addEventListener('click', function (e) {
 $('edit').onclick = function () {
   editing = !editing;
   document.body.classList.toggle('editing', editing);
-  if (editing) { addCtl(); $('q').value = ''; search(); $('quick').hidden = true; }
+  if (editing) { addCtl(); drvMark(); $('q').value = ''; search(); $('quick').hidden = true; }
   else { $('quick').hidden = false; quick(); }
   $('edit').textContent = tr(editing ? 'Готово' : 'Змінити');
   $('editNote').hidden = !editing;
@@ -250,6 +268,22 @@ $('q').addEventListener('input', search);
 $('q').placeholder = tr('Знайти застосунок…');
 $('msg0').textContent = tr('Нічого не знайдено');
 applyOrder(); applyHidden();
+/* ---------- режим водія ---------- */
+var DRV_DEF = ['drive.html', 'limit.html', 'eco.html', 'ahead.html', 'chargers.html', 'stops.html'];
+function drvList() { var l = (HOME.drvTiles && HOME.drvTiles.length ? HOME.drvTiles : DRV_DEF).slice(0, 6); return l; }
+function drvBuild() {
+  var g = $('drvgrid'); g.innerHTML = '';
+  var by = {}; Array.prototype.forEach.call(document.querySelectorAll(TILES), function (a) { by[hrefOf(a)] = a; });
+  drvList().forEach(function (h) { var a = by[h]; if (!a) return; var c = a.cloneNode(true); var ctl = c.querySelector('.ctl'); if (ctl) ctl.remove(); c.classList.remove('hid'); c.style.display = ''; g.appendChild(c); });
+}
+function drvMark() {
+  var l = drvList();
+  Array.prototype.forEach.call(document.querySelectorAll(TILES), function (a) { var on = l.indexOf(hrefOf(a)) >= 0; a.classList.toggle('drvsel', on); var s = a.querySelector('.ctl b.star'); if (s) s.classList.toggle('on', on); });
+}
+function drvApply() { document.body.classList.toggle('driver', !!HOME.drv); $('drv').classList.toggle('on', !!HOME.drv); $('drv').textContent = tr(HOME.drv ? 'Усі застосунки' : 'Режим водія'); if (HOME.drv) drvBuild(); window.scrollTo(0, 0); }
+$('drv').onclick = function () { HOME.drv = !HOME.drv; saveHome(); drvApply(); };
+drvMark(); drvApply();
+
 setTimeout(function () { quick(); }, 0);
 function clock() {
   var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };

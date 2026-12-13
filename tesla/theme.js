@@ -1,3 +1,64 @@
+// Нічний режим: після заходу сонця (за останньою відомою позицією) перемикає темну схему й притемнює екран.
+// Справжню яскравість екрана браузер змінити не може, тому притемнення робить напівпрозорий шар поверх сторінки.
+var TTNight = (function () {
+  'use strict';
+  var KEY = 'tt-night', RAD = Math.PI / 180, state = null, timer = null;
+  function cfg() {
+    var c = {};
+    try { c = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+    return { mode: /^(off|auto|on)$/.test(c.mode) ? c.mode : 'off', dim: Math.max(0, Math.min(60, +c.dim >= 0 ? +c.dim : 30)), theme: c.theme !== false };
+  }
+  function where() {
+    try { var f = JSON.parse(localStorage.getItem('tt-lastfix')); if (f && isFinite(f.lat) && isFinite(f.lon)) return f; } catch (e) {}
+    return { lat: 50, lon: 10, approx: true };
+  }
+  // положення Сонця: час сходу/заходу для кута alt (градуси, -3 це початок сутінків)
+  function sun(lat, lon, ms, alt) {
+    var d = ms / 86400000 + 2440587.5 - 2451545.0, n = Math.round(d + lon / 360), js = n - lon / 360;
+    var M = (357.5291 + 0.98560028 * js) % 360, s = Math.sin, C = 1.9148 * s(M * RAD) + 0.02 * s(2 * M * RAD) + 0.0003 * s(3 * M * RAD);
+    var L = (M + C + 180 + 102.9372) % 360, tr = 2451545.0 + js + 0.0053 * s(M * RAD) - 0.0069 * s(2 * L * RAD);
+    var dec = Math.asin(s(L * RAD) * s(23.44 * RAD)), cosH = (s(alt * RAD) - s(lat * RAD) * s(dec)) / (Math.cos(lat * RAD) * Math.cos(dec));
+    var toMs = function (j) { return (j - 2440587.5) * 86400000; };
+    if (cosH > 1) return { polar: 'night', noon: toMs(tr) };
+    if (cosH < -1) return { polar: 'day', noon: toMs(tr) };
+    var H = Math.acos(cosH) / RAD / 360;
+    return { rise: toMs(tr - H), set: toMs(tr + H), noon: toMs(tr) };
+  }
+  function evaluate() {
+    var c = cfg(), now = Date.now(), w = where(), night;
+    if (c.mode === 'on') night = true;
+    else if (c.mode === 'off') night = false;
+    else { var s = sun(w.lat, w.lon, now, -3); night = s.polar ? s.polar === 'night' : (now < s.rise || now > s.set); }
+    return { night: night, cfg: c };
+  }
+  function paint() {
+    var e = evaluate(), prev = state; state = e;
+    var ov = document.getElementById('tt-night-ov');
+    if (document.body) {
+      if (!ov) { ov = document.createElement('div'); ov.id = 'tt-night-ov'; ov.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;pointer-events:none;background:#000;opacity:0;transition:opacity 1.2s'; document.body.appendChild(ov); }
+      ov.style.opacity = e.night ? String(e.cfg.dim / 100) : '0';
+    }
+    if (window.TTTheme && (!prev || prev.night !== e.night || prev.cfg.theme !== e.cfg.theme)) TTTheme.refresh();
+  }
+  function start() { paint(); if (!timer) timer = setInterval(paint, 60000); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === 'tt-lastfix') paint(); });
+  return {
+    cfg: cfg,
+    set: function (o) { var n = cfg(); for (var k in o) n[k] = o[k]; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) {} paint(); },
+    active: function () { return evaluate().night; },
+    dark: function () { var e = evaluate(); return e.night && e.cfg.theme; },
+    refresh: paint,
+    // наступна зміна день/ніч для підпису на сторінці «Вигляд»
+    info: function () {
+      var w = where(), now = Date.now(), s = sun(w.lat, w.lon, now, -3), c = cfg();
+      if (s.polar) return { text: s.polar === 'night' ? 'Полярна ніч: сонце не сходить.' : 'Полярний день: сутінків немає.', approx: !!w.approx };
+      var nxt = now < s.rise ? s.rise : now > s.set ? s.rise + 86400000 : s.set, d = new Date(nxt), p = function (n) { return (n < 10 ? '0' : '') + n; };
+      return { text: (evaluate().night ? 'Зараз ніч. Світанок близько ' : 'Зараз день. Сутінки близько ') + p(d.getHours()) + ':' + p(d.getMinutes()) + '.', approx: !!w.approx };
+    }
+  };
+})();
+
 // Вигляд тулбокса: темна/світла схема й колір акценту. Підключається в <head>, щоб сторінка одразу малювалась у потрібних кольорах.
 // Налаштування лежать у localStorage цього пристрою (ключ tt-theme): { mode: 'dark' | 'light' | 'auto', accent: '#rrggbb' }.
 var TTTheme = (function () {
@@ -26,6 +87,7 @@ var TTTheme = (function () {
     var c = load(), root = document.documentElement, st = root.style;
     mode = c.mode;
     if (mode === 'auto') mode = (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+    if (window.TTNight && TTNight.dark()) mode = 'dark';
     if (root.hasAttribute('data-force-dark')) mode = 'dark';       // сторінки-«сцени» (візуалізатор) завжди темні
     var pal = mode === 'light' ? LIGHT : DARK, acc = c.accent, k;
     // на світлому тлі яскравий акцент нечитабельний як текст, тому затемнюємо його до прийнятного контрасту
@@ -44,6 +106,7 @@ var TTTheme = (function () {
 
   return {
     get: load,
+    refresh: apply,
     set: function (c) { var o = load(); if (c.mode) o.mode = c.mode; if (c.accent) o.accent = c.accent; try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} apply(); },
     reset: function () { try { localStorage.removeItem(KEY); } catch (e) {} apply(); },
     mode: function () { return mode; },

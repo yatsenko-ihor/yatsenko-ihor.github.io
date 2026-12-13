@@ -15,8 +15,10 @@ var Geo = (function () {
     var x = Math.cos(a * rad) * Math.sin(c * rad) - Math.sin(a * rad) * Math.cos(c * rad) * Math.cos((d - b) * rad);
     return (Math.atan2(y, x) / rad + 360) % 360;
   }
+  var savedAt = 0;
   function feed(c) {
     var t = Date.now();
+    if (t - savedAt > 60000 && isFinite(c.latitude)) { savedAt = t; try { localStorage.setItem('tt-lastfix', JSON.stringify({ lat: +c.latitude.toFixed(3), lon: +c.longitude.toFixed(3), t: t })); } catch (e) {} }
     if (!ref) ref = { t: t, lat: c.latitude, lon: c.longitude };
     else if (t - ref.t >= 1000) {
       var d = hav(ref.lat, ref.lon, c.latitude, c.longitude);

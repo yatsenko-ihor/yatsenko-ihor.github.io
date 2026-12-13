@@ -57,9 +57,16 @@
     <div id="places"></div>
   </section>
 
+  <section id="clipSec" hidden>
+    <h2>Буфер з авто</h2>
+    <div id="clips"></div>
+    <button class="btn" id="clipClr" style="margin-top:8px">Очистити</button>
+  </section>
+
   <section>
     <h2>Надіслати в авто</h2>
     <textarea id="txt" placeholder="Текст, адреса або посилання"></textarea>
+    <button class="btn" id="paste">Вставити з буфера телефона</button>
     <button class="btn main" id="send">Надіслати</button>
     <p class="note" id="sendNote"></p>
   </section>
@@ -241,6 +248,7 @@ function onData(m) {
   else if (m.t === 'trips') renderTrips(m.list || []);
   else if (m.t === 'gpx') gotGpx(m);
   else if (m.t === 'place') gotPlace(m);
+  else if (m.t === 'clip') gotClip(m);
   else if (m.t === 'plan-ok') { $('planNote').textContent = 'Надіслано: ' + m.n + ' ✓'; addSent('plan', pendingPlan.join('\n')); pendingPlan = []; $('planTxt').value = ''; }
   else if (m.t === 'song-ok') { $('songNote').textContent = 'Надіслано ✓'; addSent('song', pendingSong); pendingSong = ''; $('songTitle').value = ''; $('songText').value = ''; }
   else if (m.t === 'photo' && typeof m.data === 'string' && /^data:image\/jpeg;base64,/.test(m.data)) gotPhoto(m);
@@ -344,6 +352,35 @@ function paintSent() {
 function addSent(k, v) { if (!v) return; SENT.unshift({ id: Date.now(), k: k, v: String(v).slice(0, 2000) }); SENT = SENT.slice(0, 30); try { localStorage.setItem('tt-sent', JSON.stringify(SENT)); } catch (e) {} paintSent(); }
 $('sentClr').onclick = function () { SENT = []; try { localStorage.removeItem('tt-sent'); } catch (e) {} paintSent(); };
 paintSent();
+
+/* ---------- буфер із авто ---------- */
+var CLIPS = [];
+try { CLIPS = JSON.parse(localStorage.getItem('tt-clips')) || []; } catch (e) {}
+function paintClips() {
+  var box = $('clips'); box.innerHTML = ''; $('clipSec').hidden = !CLIPS.length;
+  CLIPS.forEach(function (it) {
+    var d = document.createElement('div'); d.className = 'trip'; d.style.cssText = 'display:block;word-break:break-word';
+    var h = document.createElement('small'); var t = new Date(it.id); h.style.color = 'var(--dim)'; h.textContent = p2s(t.getHours()) + ':' + p2s(t.getMinutes()) + ' · ' + t.getDate() + '.' + p2s(t.getMonth() + 1);
+    var b = document.createElement('div'); b.style.cssText = 'margin:4px 0 8px;white-space:pre-wrap;font-size:16px'; Linkify.into(b, it.v);
+    var c = document.createElement('button'); c.className = 'btn'; c.textContent = 'Копіювати';
+    c.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(it.v) : Promise.reject()).then(function () { c.textContent = 'Скопійовано ✓'; }, function () { c.textContent = 'Не вдалося'; }); setTimeout(function () { c.textContent = 'Копіювати'; }, 2000); };
+    d.appendChild(h); d.appendChild(b); d.appendChild(c); box.appendChild(d);
+  });
+}
+function gotClip(m) {
+  if (typeof m.v !== 'string' || !m.v.trim()) return;
+  CLIPS.unshift({ id: Date.now(), v: m.v.slice(0, 5000) }); CLIPS = CLIPS.slice(0, 10);
+  try { localStorage.setItem('tt-clips', JSON.stringify(CLIPS)); } catch (e) {}
+  paintClips(); window.scrollTo(0, 0);
+  if (alive) conn.send({ t: 'clip-ok' });
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(m.v.slice(0, 5000)).catch(function () {});
+}
+$('clipClr').onclick = function () { CLIPS = []; try { localStorage.removeItem('tt-clips'); } catch (e) {} paintClips(); };
+$('paste').onclick = function () {
+  if (!navigator.clipboard || !navigator.clipboard.readText) { $('sendNote').textContent = 'Телефон не дозволяє читати буфер. Встав текст у поле.'; return; }
+  navigator.clipboard.readText().then(function (t) { $('txt').value = String(t).slice(0, 5000); $('sendNote').textContent = t ? 'Вставлено, залишилось надіслати.' : 'У буфері порожньо.'; }, function () { $('sendNote').textContent = 'Немає дозволу на буфер. Встав текст у поле.'; });
+};
+paintClips();
 function say(why) { if (!alive) { $('why').textContent = why; return false; } return true; }
 
 $('send').onclick = function () {
