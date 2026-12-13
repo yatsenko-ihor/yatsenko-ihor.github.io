@@ -244,11 +244,67 @@ $('edit').onclick = function () {
   $('edit').textContent = tr(editing ? 'Готово' : 'Змінити');
   $('editNote').hidden = !editing;
 };
+var KW = {
+  'drive.html': 'dashboard panel speedometer speed drive instrument armaturenbrett tacho',
+  'limit.html': 'speed limit limiter overspeed tempolimit geschwindigkeit',
+  'accel.html': 'acceleration 0-100 0-60 launch timing beschleunigung',
+  'gmeter.html': 'g-meter g force gforce accelerometer cornering',
+  'guide.html': 'guide tour sights wikipedia attractions sehenswuerdigkeiten reisefuehrer',
+  'weather.html': 'weather forecast along route temperature wetter',
+  'rain.html': 'rain radar precipitation regen regenradar',
+  'chargers.html': 'chargers charging stations supercharger ev nearby ladestationen laden',
+  'autobahn.html': 'autobahn highway motorway exits services rest areas raststaette',
+  'stops.html': 'stops rest food toilet wc cafe restaurant shop parking wifi viewpoint where to stop pause',
+  'country.html': 'country rules border speed limits toll vignette land maut grenze',
+  'eco.html': 'eco coach efficiency consumption range energy wh/km verbrauch reichweite',
+  'zones.html': 'geofence zones alerts areas geozonen',
+  'panel.html': 'panel builder widgets custom dashboard konstruktor',
+  'ahead.html': 'ahead upcoming tunnels bridges passes border countdown voraus',
+  'around.html': 'around outside window rivers mountains forests lakes names umgebung',
+  'wind.html': 'wind headwind tailwind gust gegenwind',
+  'routes.html': 'routes compare alternatives time distance consumption route comparison routenvergleich',
+  'plan.html': 'trip plan itinerary addresses list reiseplan',
+  'marks.html': 'marks pins waypoints save point favorites markers markierungen',
+  'recent.html': 'recent places history last destinations zuletzt',
+  'walk.html': 'walk while charging nearby food toilets spazieren laden',
+  'adventure.html': 'adventure random surprise explore abenteuer zufall',
+  'map.html': 'map offline tiles karte',
+  'prefetch.html': 'prefetch download offline route cache vorladen',
+  'commute.html': 'commute daily route when to leave pendeln arbeitsweg',
+  'over.html': 'speeding violations overspeed summary ueberschreitungen',
+  'bridges.html': 'bridges tunnels counter bruecken tunnel',
+  'drivers.html': 'driver swap change shift tired break fahrerwechsel pause',
+  'sos.html': 'emergency sos accident crash police ambulance 112 insurance notfall unfall',
+  'signs.html': 'foreign signs road rules country traffic verkehrszeichen',
+  'plates.html': 'license plates number plates germany kennzeichen city',
+  'radio.html': 'radio stations music streaming',
+  'board.html': 'board sign message display text tafel anzeige',
+  'park.html': 'parking timer where parked remember parken',
+  'viz.html': 'visualizer music visualizer effects lights',
+  'arrive.html': 'arrive soon almost there eta countdown ankunft',
+  'ttt.html': 'tic tac toe noughts crosses game spiel',
+  'planes.html': 'planes aircraft flights overhead radar flugzeuge',
+  'arcade.html': 'games arcade invaders maze bomber spiele',
+  'hockey.html': 'air hockey game two players',
+  'reaction.html': 'reaction test reflex timer',
+  'booth.html': 'photo booth camera selfie photobooth fotoautomat kamera',
+  'songs.html': 'songbook songs chords lyrics transpose guitar liederbuch',
+  'link.html': 'phone link pair qr connect clipboard inbox handy verbinden',
+  'share.html': 'share location live position teilen standort',
+  'convoy.html': 'convoy group follow friends kolonne',
+  'home.html': 'going home eta message webhook telegram heimfahrt',
+  'look.html': 'appearance theme dark light night mode language units colors dim aussehen',
+  'data.html': 'data update backup restore cache wipe clear version daten',
+  'profiles.html': 'profiles drivers settings switch profile',
+  'status.html': 'status services health api check dienste',
+  '../tesla-lab.html': 'diagnostics lab test debug diagnose'
+};
+function kwOf(a) { return (KW[hrefOf(a)] || '').toLowerCase(); }
 function search() {
   var q = $('q').value.trim().toLowerCase(), any = false;
   var tiles = document.querySelectorAll(TILES);
   Array.prototype.forEach.call(tiles, function (a) {
-    var hit = !q || tileName(a).toLowerCase().indexOf(q) >= 0 || hrefOf(a).toLowerCase().indexOf(q) >= 0;
+    var hit = !q || tileName(a).toLowerCase().indexOf(q) >= 0 || hrefOf(a).toLowerCase().indexOf(q) >= 0 || kwOf(a).indexOf(q) >= 0;
     a.style.display = hit ? '' : 'none';
     if (hit && !a.classList.contains('hid')) any = true;
   });
@@ -265,7 +321,7 @@ function search() {
   var lg = document.querySelector('.legend'); if (lg) lg.hidden = !!q;
 }
 $('q').addEventListener('input', search);
-$('q').placeholder = tr('Знайти застосунок…');
+$('q').placeholder = tr('Знайти застосунок…') + ' / Search / Suche';
 $('msg0').textContent = tr('Нічого не знайдено');
 applyOrder(); applyHidden();
 /* ---------- режим водія ---------- */
