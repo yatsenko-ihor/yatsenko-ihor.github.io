@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Профілі — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 14px; max-width: 640px; margin: 0 auto; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .p { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; min-height: 66px; }
+  .p.cur { border-color: var(--accent); }
+  .p .txt { flex: 1; min-width: 0; }
+  .p b { display: block; font-size: 19px; }
+  .p small { color: var(--dim); font-size: 13px; }
+  .p .btn { min-height: 46px; padding: 0 14px; font-size: 15px; }
+  .add { display: flex; gap: 8px; margin-top: 14px; }
+  .add input { flex: 1; min-width: 0; height: 52px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; font-size: 18px; }
+  label.chk { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 15px; }
+  label.chk input { width: 22px; height: 22px; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Профілі водіїв</h1>
+</nav>
+<main>
+  <p class="note" style="margin-top:0">Кожен профіль — окремий набір вигляду, мови, одиниць, геозон, міток, пісень і решти налаштувань. Поїздки, ключі й пара з телефоном спільні.</p>
+  <div id="list"></div>
+  <div class="add">
+    <input id="name" type="text" maxlength="24" placeholder="Ім'я нового профілю">
+    <button class="btn main" id="addBtn">Додати</button>
+  </div>
+  <label class="chk"><input type="checkbox" id="copy" checked> Почати з копії поточних налаштувань</label>
+  <p class="note" id="msg"></p>
+</main>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var KEY = 'tt-profiles';
+// що НЕ входить у профіль: ключі, кеші й службові дані
+var SHARED = /^(tt-(profiles|car-id|share-id|share-on|turn|inbox|usage|guide-store|guide-more|offline.*|from-car|car))$/;
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } }
+function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { $('msg').textContent = 'Не вдалося зберегти (сховище повне?).'; } }
+function personal() {
+  var o = {};
+  try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^tt-/.test(k) && !SHARED.test(k)) o[k] = localStorage.getItem(k); } } catch (e) {}
+  return o;
+}
+function apply(data) {
+  Object.keys(personal()).forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+  Object.keys(data || {}).forEach(function (k) { if (/^tt-[a-z0-9-]+$/.test(k) && !SHARED.test(k) && typeof data[k] === 'string') try { localStorage.setItem(k, data[k]); } catch (e) {} });
+}
+var S = load();
+if (!S || !S.list) { S = { active: 'Я', list: { 'Я': {} } }; save(S); }
+function render() {
+  var box = $('list'); box.innerHTML = '';
+  Object.keys(S.list).forEach(function (n) {
+    var cur = n === S.active, row = document.createElement('div'); row.className = 'p' + (cur ? ' cur' : '');
+    var t = document.createElement('div'); t.className = 't'; t.className = 'txt';
+    var b = document.createElement('b'), sm = document.createElement('small');
+    b.textContent = n; sm.textContent = cur ? 'Активний' : Object.keys(S.list[n] || {}).length + ' записів';
+    t.appendChild(b); t.appendChild(sm); row.appendChild(t);
+    if (!cur) {
+      var sw = document.createElement('button'); sw.className = 'btn main'; sw.textContent = 'Увімкнути';
+      sw.onclick = function () { S.list[S.active] = personal(); S.active = n; apply(S.list[n]); save(S); location.reload(); };
+      row.appendChild(sw);
+      if (Object.keys(S.list).length > 1) {
+        var d = document.createElement('button'); d.className = 'btn danger'; d.textContent = 'Видалити';
+        d.onclick = function () { if (d.dataset.sure) { delete S.list[n]; save(S); render(); } else { d.dataset.sure = 1; d.textContent = 'Точно?'; setTimeout(function () { d.dataset.sure = ''; d.textContent = 'Видалити'; }, 3000); } };
+        row.appendChild(d);
+      }
+    }
+    box.appendChild(row);
+  });
+}
+$('addBtn').onclick = function () {
+  var n = $('name').value.trim().slice(0, 24);
+  if (!n) { $('msg').textContent = 'Введи ім\'я.'; return; }
+  if (/^(__proto__|constructor|prototype)$/.test(n)) { $('msg').textContent = 'Таке ім\'я не підходить.'; return; }
+  if (Object.prototype.hasOwnProperty.call(S.list, n)) { $('msg').textContent = 'Такий профіль уже є.'; return; }
+  S.list[S.active] = personal();
+  S.list[n] = $('copy').checked ? personal() : {};
+  save(S); $('name').value = ''; $('msg').textContent = 'Профіль «' + n + '» додано. Натисни «Увімкнути».'; render();
+};
+render();
+</script>
+</body>
+</html>

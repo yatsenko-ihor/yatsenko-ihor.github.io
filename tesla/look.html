@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="common.css">
 <style>
   body { -webkit-user-select: none; user-select: none; }
-  main { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  main { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; align-items: start; }
   .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
   .card h2 { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 10px; }
   .seg .btn { min-height: 54px; }
@@ -57,6 +57,27 @@
         <span>Свій колір. На світлій схемі надто яскравий колір трохи затемнюється, щоб текст читався.</span>
       </div>
     </div>
+    <div class="card">
+      <h2>Мова</h2>
+      <div class="seg" id="langSeg">
+        <button class="btn" data-lang="uk">Українська</button>
+        <button class="btn" data-lang="de">Deutsch</button>
+        <button class="btn" data-lang="en">English</button>
+      </div>
+      <p class="note" style="margin:10px 0 0">Перекладаються головна, меню, заголовки й загальні кнопки. Решта тексту сторінок поки лишається українською.</p>
+    </div>
+    <div class="card">
+      <h2>Одиниці</h2>
+      <div class="seg" id="distSeg" style="margin-bottom:8px">
+        <button class="btn" data-dist="km">км, км/год</button>
+        <button class="btn" data-dist="mi">милі, mph</button>
+      </div>
+      <div class="seg" id="tempSeg">
+        <button class="btn" data-temp="C">°C</button>
+        <button class="btn" data-temp="F">°F</button>
+      </div>
+      <p class="note" style="margin:10px 0 0">Застосовується до відстаней у списках, швидкості на «Панелі» й температури.</p>
+    </div>
     <div class="grow"></div>
     <button class="btn" id="reset">Повернути стандартний вигляд</button>
   </div>
@@ -101,6 +122,16 @@ COLORS.forEach(function (c) {
 Array.prototype.forEach.call(document.querySelectorAll('[data-mode]'), function (b) {
   b.onclick = function () { TTTheme.set({ mode: b.dataset.mode }); paint(); };
 });
+function paintPrefs() {
+  var p = TTPref.get();
+  Array.prototype.forEach.call(document.querySelectorAll('[data-lang]'), function (b) { b.classList.toggle('sel', b.dataset.lang === p.lang); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-dist]'), function (b) { b.classList.toggle('sel', b.dataset.dist === p.dist); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-temp]'), function (b) { b.classList.toggle('sel', b.dataset.temp === p.temp); });
+}
+Array.prototype.forEach.call(document.querySelectorAll('[data-lang]'), function (b) { b.onclick = function () { TTPref.set({ lang: b.dataset.lang }); location.reload(); }; });
+Array.prototype.forEach.call(document.querySelectorAll('[data-dist]'), function (b) { b.onclick = function () { TTPref.set({ dist: b.dataset.dist }); paintPrefs(); }; });
+Array.prototype.forEach.call(document.querySelectorAll('[data-temp]'), function (b) { b.onclick = function () { TTPref.set({ temp: b.dataset.temp }); paintPrefs(); }; });
+paintPrefs();
 $('pick').oninput = function () { TTTheme.set({ accent: this.value }); paint(); };
 $('reset').onclick = function () { TTTheme.reset(); paint(); };
 paint();

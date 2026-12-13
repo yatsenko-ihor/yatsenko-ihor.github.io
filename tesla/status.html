@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Стан сервісів — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 14px; height: calc(100% - 60px); display: flex; flex-direction: column; gap: 10px; }
+  .bar { display: flex; gap: 10px; align-items: center; }
+  .bar .btn { min-height: 46px; }
+  #sum { color: var(--dim); margin-left: auto; font-size: 15px; }
+  #list { overflow-y: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin-bottom: 6px; min-height: 54px; }
+  .row i { width: 14px; height: 14px; border-radius: 50%; background: var(--dim); flex: none; }
+  .row.ok i { background: var(--ok); } .row.warn i { background: var(--warn); } .row.bad i { background: var(--rec); }
+  .row .txt { flex: 1; min-width: 0; }
+  .row b { display: block; font-size: 16px; }
+  .row small { display: block; color: var(--dim); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .ms { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 14px; flex: none; width: 70px; text-align: right; }
+  .row .res { flex: none; font-size: 14px; font-weight: 600; width: 190px; text-align: right; }
+  .row.ok .res { color: var(--ok); } .row.warn .res { color: var(--warn); } .row.bad .res { color: var(--rec); }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Стан сервісів</h1>
+</nav>
+<main>
+  <div class="bar">
+    <button class="btn main" id="run">Перевірити все</button>
+    <button class="btn" id="copy">Скопіювати звіт</button>
+    <span id="sum"></span>
+  </div>
+  <div id="list"></div>
+  <p class="note" style="margin:0">«CORS блокує» означає, що сервер відповідає, але браузер не дозволяє сторінці читати відповідь. Такому сервісу потрібен проксі на твоєму сервері.</p>
+</main>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+// тип img: перевірка завантаженням картинки (CORS не потрібен); ws: WebSocket
+var SVC = [
+  { n: 'Карта (плитки OSM)', u: 'https://tile.openstreetmap.org/0/0/0.png', img: 1, use: 'Радар дощу, Спільна локація' },
+  { n: 'Overpass (основний)', u: 'https://overpass-api.de/api/status', use: 'Ліміт, Де зупинитись, Зарядки, Що попереду' },
+  { n: 'Overpass (запасний)', u: 'https://overpass.kumi.systems/api/status', use: 'запасний для попередніх' },
+  { n: 'Погода Open-Meteo', u: 'https://api.open-meteo.com/v1/forecast?latitude=50&longitude=8&current=temperature_2m', use: 'Погода, Вітер' },
+  { n: 'Маршрути OSRM', u: 'https://router.project-osrm.org/route/v1/driving/8,50;8.1,50.1?overview=false', use: 'Скоро приїдемо, Порівняння маршрутів' },
+  { n: 'Bright Sky (DWD)', u: 'https://api.brightsky.dev/alerts?lat=50&lon=8', use: 'Радар дощу, попередження' },
+  { n: 'RainViewer', u: 'https://api.rainviewer.com/public/weather-maps.json', use: 'Радар дощу' },
+  { n: 'Радіо (Radio Browser)', u: 'https://de1.api.radio-browser.info/json/stats', use: 'Радіо' },
+  { n: 'Автобан (autobahn.de)', u: 'https://verkehr.autobahn.de/o/autobahn/', use: 'Автобан' },
+  { n: 'Літаки (OpenSky)', u: 'https://opensky-network.org/api/states/all?lamin=49&lomin=8&lamax=49.05&lomax=8.05', use: 'Літаки' },
+  { n: 'Країна (Nominatim)', u: 'https://nominatim.openstreetmap.org/reverse?format=json&lat=50&lon=8&zoom=3', use: 'Країна' },
+  { n: 'Вікіпедія', u: 'https://uk.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=50%7C8&gsradius=1000&format=json&origin=*', use: 'Гід по дорозі' },
+  { n: 'Сигнальний сервер PeerJS', u: 'https://0.peerjs.com/', use: 'Телефон, Колона, Спільна локація' },
+  { n: 'Сигнальний сервер (WebSocket)', u: 'wss://0.peerjs.com/peerjs?key=peerjs&id=tt-status-probe&token=probe', ws: 1, use: 'Телефон, Колона' }
+];
+var results = [];
+function timeoutFetch(url, opt, ms) {
+  var c = new AbortController(), t = setTimeout(function () { c.abort(); }, ms);
+  opt.signal = c.signal;
+  return fetch(url, opt).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
+}
+function probe(s) {
+  var t0 = performance.now();
+  var ms = function () { return Math.round(performance.now() - t0); };
+  if (s.img) return new Promise(function (res) {
+    var im = new Image(), tm = setTimeout(function () { im.src = ''; res({ st: 'bad', txt: 'таймаут', ms: ms() }); }, 8000);
+    im.onload = function () { clearTimeout(tm); res({ st: 'ok', txt: 'працює', ms: ms() }); };
+    im.onerror = function () { clearTimeout(tm); res({ st: 'bad', txt: 'недоступно', ms: ms() }); };
+    im.src = s.u + '?t=' + Date.now();
+  });
+  if (s.ws) return new Promise(function (res) {
+    var w, tm = setTimeout(function () { try { w.close(); } catch (e) {} res({ st: 'bad', txt: 'таймаут', ms: ms() }); }, 8000);
+    try { w = new WebSocket(s.u); } catch (e) { clearTimeout(tm); res({ st: 'bad', txt: 'не підтримується', ms: 0 }); return; }
+    w.onopen = function () { clearTimeout(tm); var t = ms(); try { w.close(); } catch (e) {} res({ st: 'ok', txt: 'працює', ms: t }); };
+    w.onmessage = function () {};
+    w.onerror = function () { clearTimeout(tm); res({ st: 'bad', txt: 'недоступно', ms: ms() }); };
+  });
+  return timeoutFetch(s.u, { cache: 'no-store' }, 8000).then(function (r) {
+    var t = ms();
+    if (r.ok) return { st: 'ok', txt: 'працює', ms: t };
+    if (r.status === 429) return { st: 'warn', txt: 'ліміт запитів (429)', ms: t };
+    return { st: r.status >= 500 ? 'bad' : 'warn', txt: 'відповідь ' + r.status, ms: t };
+  }, function (e) {
+    if (e && e.name === 'AbortError') return { st: 'bad', txt: 'таймаут', ms: ms() };
+    // fetch з CORS не вдався: перевіряємо без CORS, щоб відрізнити блокування від відсутності мережі
+    return timeoutFetch(s.u, { mode: 'no-cors', cache: 'no-store' }, 6000).then(function () { return { st: 'warn', txt: 'CORS блокує', ms: ms() }; }, function () { return { st: 'bad', txt: 'недоступно', ms: ms() }; });
+  });
+}
+function draw() {
+  var box = $('list'); box.innerHTML = '';
+  SVC.forEach(function (s, i) {
+    var r = results[i] || { st: '', txt: 'чекаю…', ms: '' };
+    var d = document.createElement('div'); d.className = 'row ' + r.st;
+    d.innerHTML = '<i></i><div class="txt"><b></b><small></small></div><span class="ms"></span><span class="res"></span>';
+    d.querySelector('b').textContent = s.n; d.querySelector('small').textContent = 'Потрібен для: ' + s.use;
+    d.querySelector('.ms').textContent = r.ms === '' ? '' : r.ms + ' мс'; d.querySelector('.res').textContent = r.txt;
+    box.appendChild(d);
+  });
+  var ok = results.filter(function (r) { return r && r.st === 'ok'; }).length, done = results.filter(Boolean).length;
+  $('sum').textContent = done < SVC.length ? 'Перевірено ' + done + ' з ' + SVC.length : 'Працює ' + ok + ' з ' + SVC.length;
+}
+function run() {
+  results = []; draw(); $('run').disabled = true;
+  var left = SVC.length;
+  SVC.forEach(function (s, i) {
+    probe(s).then(function (r) { results[i] = r; draw(); }).catch(function () { results[i] = { st: 'bad', txt: 'помилка', ms: '' }; draw(); })
+      .then(function () { if (--left === 0) $('run').disabled = false; });
+  });
+}
+$('run').onclick = run;
+$('copy').onclick = function () {
+  var b = this, txt = 'Tesla Toolbox ' + (window.TT_VERSION || '') + ' — стан сервісів ' + new Date().toLocaleString('uk-UA') + '\n' +
+    SVC.map(function (s, i) { var r = results[i] || {}; return (r.st === 'ok' ? 'OK   ' : r.st === 'warn' ? 'WARN ' : 'FAIL ') + s.n + ' — ' + (r.txt || '?') + (r.ms !== '' && r.ms != null ? ' (' + r.ms + ' мс)' : ''); }).join('\n');
+  var done = function (ok) { b.textContent = ok ? 'Скопійовано ✓' : 'Не вдалося'; setTimeout(function () { b.textContent = 'Скопіювати звіт'; }, 2500); };
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { done(true); }, function () { done(false); }); else done(false);
+};
+run();
+</script>
+</body>
+</html>

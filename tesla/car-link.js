@@ -48,8 +48,19 @@ var CarLink = (function () {
     if (i >= 0) conns.splice(i, 1);
     if (state === 'on' && !conns.length) setState('wait');
   }
+  var bigIn = {};
+  function onPart(m) {
+    if (typeof m.id !== 'string' || typeof m.d !== 'string' || !(m.n > 0) || m.n > 400) return;
+    var b = bigIn[m.id] || (bigIn[m.id] = { n: m.n, parts: [], got: 0, k: m.k, name: m.name });
+    if (b.parts[m.i] == null) { b.parts[m.i] = m.d; b.got++; }
+    if (b.got >= b.n) {
+      delete bigIn[m.id];
+      emit('msg', { t: b.k, name: b.name, data: b.parts.join('') });
+    }
+  }
   function onData(c, m) {
     if (!m || typeof m !== 'object') return;
+    if (m.t === 'part') { onPart(m); return; }
     if (m.t === 'text' && typeof m.v === 'string' && m.v.trim()) {
       var l = inbox();
       l.unshift({ id: Date.now(), v: m.v.slice(0, 5000) });
@@ -119,6 +130,16 @@ var CarLink = (function () {
     send: function (m) {
       conns.forEach(function (c) { try { c.send(m); } catch (e) {} });
       return conns.length > 0;
+    },
+    // Великі дані (резервна копія, фото) йдуть шматками по 30 КБ, на тому боці склеюються й приходять як звичайне повідомлення { t: kind, name, data }.
+    sendBig: function (kind, name, str) {
+      var id = Date.now() + '-' + Math.random().toString(36).slice(2, 7), size = 30000, n = Math.max(1, Math.ceil(str.length / size));
+      if (!conns.length || n > 400) return false;
+      for (var i = 0; i < n; i++) {
+        var part = { t: 'part', id: id, k: kind, name: name, i: i, n: n, d: str.slice(i * size, (i + 1) * size) };
+        conns.forEach(function (c) { try { c.send(part); } catch (e) {} });
+      }
+      return true;
     },
     debug: function () {
       return { code: carId().slice(-4), open: !!(peer && peer.open), lastErr: lastErr, conns: conns.length, state: state };

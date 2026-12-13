@@ -25,6 +25,7 @@ var TripDB = (function () {
   return {
     put: function (t) { return tx('readwrite', function (s) { return s.put(t); }).catch(function (e) { console.error('save', e); }); },
     all: function () { return tx('readonly', function (s) { return s.getAll(); }); },
+    clear: function () { return tx('readwrite', function (s) { return s.clear(); }); },
     del: function (id) { return tx('readwrite', function (s) { return s.delete(id); }); },
     fileName: function (t) {
       var d = new Date(t.start);

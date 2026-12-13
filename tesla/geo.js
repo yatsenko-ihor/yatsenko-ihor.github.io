@@ -56,6 +56,6 @@ var Geo = (function () {
     on: function (f) { subs.push(f); },
     onError: function (f) { errs.push(f); },
     last: function () { return fix; },
-    fmtDist: function (m) { return m < 950 ? Math.round(m / 10) * 10 + ' м' : (m / 1000).toFixed(m < 9950 ? 1 : 0).replace('.', ',') + ' км'; }
+    fmtDist: function (m) { if (window.TTPref) return TTPref.dist(m); return m < 950 ? Math.round(m / 10) * 10 + ' м' : (m / 1000).toFixed(m < 9950 ? 1 : 0).replace('.', ',') + ' км'; }
   };
 })();

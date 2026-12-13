@@ -130,7 +130,7 @@
   <section id="v-dash" class="view on">
     <div class="speed stale" id="speedBox">
       <div id="spd">–</div>
-      <div class="unit">км/год</div>
+      <div class="unit" id="spdUnit">км/год</div>
       <div id="note" hidden></div>
     </div>
     <div class="side">
@@ -362,7 +362,8 @@ var spark = [];
 function paint() {
   var now = Date.now(), stale = !fix || now - fix.t > 5000;
   $('speedBox').classList.toggle('stale', stale);
-  $('spd').textContent = fix ? Math.round(stale ? 0 : fix.spd * 3.6) : '–';
+  $('spd').textContent = fix ? (window.TTPref ? TTPref.speed(stale ? 0 : fix.spd * 3.6) : Math.round(stale ? 0 : fix.spd * 3.6)) : '–';
+  if (window.TTPref) $('spdUnit').textContent = TTPref.speedUnit();
   var g = $('gps');
   if (!fix) { g.className = 'gps'; $('gpsTxt').textContent = 'GPS…'; }
   else if (stale) { g.className = 'gps lost'; $('gpsTxt').textContent = 'Немає сигналу'; }

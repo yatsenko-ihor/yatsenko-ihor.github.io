@@ -65,6 +65,14 @@
     <div id="trips"></div>
   </section>
 
+  <section id="bkSec">
+    <h2>Резервна копія тулбокса</h2>
+    <div id="bkGot"></div>
+    <input type="file" id="bkFile" accept=".json,application/json" hidden>
+    <button class="btn" id="bkSend">Відновити з файлу копії</button>
+    <p class="note" id="bkNote">Копію створює сторінка «Дані й оновлення» на екрані авто. Тут вона з'явиться кнопкою «Зберегти».</p>
+  </section>
+
   <section>
     <h2>Датчик руху для G-метра</h2>
     <button class="btn" id="sens">Увімкнути датчик</button>
@@ -163,9 +171,24 @@ $('direct').onclick = function () {
 };
 
 /* ---------- повідомлення від авто ---------- */
+var bigIn = {};
+function onPart(m) {
+  if (typeof m.id !== 'string' || typeof m.d !== 'string' || !(m.n > 0) || m.n > 400) return;
+  var b = bigIn[m.id] || (bigIn[m.id] = { n: m.n, parts: [], got: 0, k: m.k, name: m.name });
+  if (b.parts[m.i] == null) { b.parts[m.i] = m.d; b.got++; }
+  if (b.got >= b.n) { delete bigIn[m.id]; onData({ t: b.k, name: b.name, data: b.parts.join('') }); }
+}
+function sendBig(kind, name, str) {
+  var id = Date.now() + '-' + Math.random().toString(36).slice(2, 7), size = 30000, n = Math.max(1, Math.ceil(str.length / size));
+  if (!alive || n > 400) return false;
+  for (var i = 0; i < n; i++) conn.send({ t: 'part', id: id, k: kind, name: name, i: i, n: n, d: str.slice(i * size, (i + 1) * size) });
+  return true;
+}
 function onData(m) {
   if (!m || typeof m !== 'object') return;
-  if (m.t === 'hello') carPage = m.page;
+  if (m.t === 'part') onPart(m);
+  else if (m.t === 'backup') gotBackup(m);
+  else if (m.t === 'hello') carPage = m.page;
   else if (m.t === 'ack') { $('sendNote').textContent = 'Надіслано ✓'; $('txt').value = ''; }
   else if (m.t === 'trips') renderTrips(m.list || []);
   else if (m.t === 'gpx') gotGpx(m);
@@ -198,6 +221,27 @@ function gotPlace(m) {
   window.scrollTo(0, 0);
   if (alive) conn.send({ t: 'place-ok', title: m.title });
 }
+function gotBackup(m) {
+  var box = $('bkGot'); box.innerHTML = '';
+  var a = document.createElement('a'); a.className = 'btn main'; a.style.marginBottom = '10px'; a.textContent = 'Зберегти копію (' + Math.round(m.data.length / 1024) + ' КБ)';
+  a.href = URL.createObjectURL(new Blob([m.data], { type: 'application/json' }));
+  a.download = String(m.name || 'tesla-toolbox.json').replace(/[^\w.\-]/g, '_');
+  box.appendChild(a);
+  $('bkNote').textContent = 'Копія отримана. Збережи її у файли телефона.';
+  a.scrollIntoView({ block: 'center' });
+}
+$('bkSend').onclick = function () { $('bkFile').click(); };
+$('bkFile').onchange = function () {
+  var f = this.files && this.files[0];
+  if (!f) return;
+  if (!say('Спершу дочекайся з\'єднання з авто.')) return;
+  var r = new FileReader();
+  r.onload = function () {
+    var ok = sendBig('restore', f.name, String(r.result));
+    $('bkNote').textContent = ok ? 'Надіслано в авто. Відкрий там «Дані й оновлення» і натисни «Відновити».' : 'Файл завеликий для передачі.';
+  };
+  r.readAsText(f);
+};
 function say(why) { if (!alive) { $('why').textContent = why; return false; } return true; }
 
 $('send').onclick = function () {

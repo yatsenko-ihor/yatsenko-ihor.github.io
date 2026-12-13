@@ -52,3 +52,59 @@ var TTTheme = (function () {
     alpha: function (name, a) { var v = rgb(cur[name]); return 'rgba(' + v[0] + ',' + v[1] + ',' + v[2] + ',' + a + ')'; }
   };
 })();
+
+// Мова й одиниці. Лежать тут, бо theme.js підключається в <head> усіх сторінок авто.
+var TTPref = (function () {
+  'use strict';
+  var KEY = 'tt-prefs', cur = null;
+  function load() {
+    var c = {};
+    try { c = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+    return { lang: /^(uk|de|en)$/.test(c.lang) ? c.lang : 'uk', dist: c.dist === 'mi' ? 'mi' : 'km', temp: c.temp === 'F' ? 'F' : 'C' };
+  }
+  cur = load();
+  document.documentElement.setAttribute('lang', cur.lang);
+  window.addEventListener('storage', function (e) { if (e.key === KEY) cur = load(); });
+  function r1(v) { return (Math.round(v * 10) / 10).toString().replace('.', ','); }
+  var U = {
+    km: { uk: 'км', de: 'km', en: 'km' }
+  };
+  return {
+    get: function () { return cur; },
+    set: function (o) {
+      var n = load(); for (var k in o) n[k] = o[k];
+      try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) {}
+      cur = load();
+    },
+    lang: function () { return cur.lang; },
+    // відстань у метрах → текст
+    dist: function (m) {
+      if (cur.dist === 'mi') {
+        var mi = m / 1609.344;
+        if (mi < 0.1) return Math.round(m * 3.28084 / 10) * 10 + ' ft';
+        return (mi < 10 ? r1(mi) : Math.round(mi)) + ' mi';
+      }
+      var u = U.km[cur.lang];
+      return m < 950 ? Math.round(m / 10) * 10 + ' ' + (cur.lang === 'uk' ? 'м' : 'm') : (m / 1000).toFixed(m < 9950 ? 1 : 0).replace('.', ',') + ' ' + u;
+    },
+    // кілометри → текст (для довгих відстаней)
+    km: function (km) {
+      if (cur.dist === 'mi') return Math.round(km / 1.609344) + ' mi';
+      return Math.round(km) + ' ' + U.km[cur.lang];
+    },
+    speed: function (kmh) { return cur.dist === 'mi' ? Math.round(kmh / 1.609344) : Math.round(kmh); },
+    speedUnit: function () { return cur.dist === 'mi' ? 'mph' : (cur.lang === 'uk' ? 'км/год' : 'km/h'); },
+    temp: function (c) { return cur.temp === 'F' ? Math.round(c * 9 / 5 + 32) : Math.round(c); },
+    tempUnit: function () { return cur.temp === 'F' ? '°F' : '°C'; }
+  };
+})();
+
+// Спільна оболонка (швидка панель, лічильник відкриттів, переклад, віддалені команди) вантажиться окремо.
+(function () {
+  function ld() {
+    if (document.getElementById('tt-shell')) return;
+    var s = document.createElement('script'); s.id = 'tt-shell'; s.src = 'shell.js'; s.async = true;
+    (document.body || document.documentElement).appendChild(s);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ld); else ld();
+})();
