@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тест реакції — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  main { padding:0; display:flex; flex-direction:column; }
+  #pad { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; user-select:none; -webkit-user-select:none; touch-action:manipulation; background: #3b2a2e; transition: background .05s; }
+  #pad.wait { background:#4a3a1c; } #pad.go { background:#1d6b4f; } #pad.early { background:#7a2433; }
+  #big { font-size:72px; font-weight:800; font-variant-numeric: tabular-nums; } #sub { font-size:20px; color:#fff; opacity:.8; margin-top:8px; padding:0 20px; }
+  #foot { display:flex; gap:16px; padding:10px 14px; flex-wrap:wrap; align-items:center; background: var(--bg); font-size:15px; color:var(--dim); } #foot b { color: var(--text); font-size:20px; }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Тест реакції</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main>
+  <div id="pad"><div id="big">Торкнись, щоб почати</div><div id="sub">Чекай, поки екран стане зеленим, і тоді торкайся якнайшвидше</div></div>
+  <div id="foot"><span>Спроба <b id="n">0</b> з 5</span><span>Середня <b id="avg">–</b></span><span>Найкраща за весь час <b id="best">–</b></span><span id="hist"></span></div>
+</main>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+var pad = $('pad'), st = 'idle', t0 = 0, to = null, res = [], best = null;
+try { best = (JSON.parse(localStorage.getItem('tt-scores')) || {}).react || null; } catch (e) {}
+function paintFoot() { $('n').textContent = res.length; $('avg').textContent = res.length ? Math.round(res.reduce(function (a, b) { return a + b; }, 0) / res.length) + ' мс' : '–'; $('best').textContent = best ? best + ' мс' : '–'; $('hist').textContent = res.join(' · '); }
+function say(big, sub) { $('big').textContent = big; $('sub').textContent = sub || ''; }
+function arm() { st = 'wait'; pad.className = 'wait'; say('Чекай…', 'Не торкайся, поки не стане зеленим'); to = setTimeout(function () { st = 'go'; pad.className = 'go'; say('ТОРКНИСЬ!', ''); t0 = performance.now(); }, 1200 + Math.random() * 3500); }
+pad.addEventListener('pointerdown', function () {
+  if (st === 'idle' || st === 'result') { if (st === 'result' && res.length >= 5) res = []; paintFoot(); arm(); return; }
+  if (st === 'wait') { clearTimeout(to); st = 'result'; pad.className = 'early'; say('Зарано!', 'Торкнись, щоб спробувати ще раз'); return; }
+  if (st === 'go') {
+    var ms = Math.round(performance.now() - t0); st = 'result'; pad.className = ''; res.push(ms);
+    if (!best || ms < best) { best = ms; try { var sc = JSON.parse(localStorage.getItem('tt-scores')) || {}; sc.react = ms; localStorage.setItem('tt-scores', JSON.stringify(sc)); } catch (e) {} }
+    say(ms + ' мс', res.length >= 5 ? 'П\'ять спроб завершено. Середня ' + Math.round(res.reduce(function (a, b) { return a + b; }, 0) / 5) + ' мс. Торкнись, щоб почати заново.' : 'Торкнись для наступної спроби');
+    paintFoot();
+  }
+});
+$('st').className = 'stat on'; $('stTxt').textContent = 'готово'; paintFoot();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пісенник — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  main { padding:12px; display:flex; gap:12px; } #left { width:290px; flex:none; display:flex; flex-direction:column; gap:8px; min-height:0; } #sl { flex:1; overflow-y:auto; min-height:0; -webkit-overflow-scrolling: touch; }
+  #right { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; min-height:0; }
+  .tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .tools .btn { min-height:44px; padding:0 14px; } .tools b { min-width:40px; text-align:center; font-size:18px; }
+  #sheet { flex:1; overflow-y:auto; min-height:0; background: var(--card); border:1px solid var(--line); padding:16px 20px; -webkit-overflow-scrolling: touch; line-height:1; }
+  .ln { margin: 0 0 .5em; white-space: pre-wrap; } .seg { display:inline-flex; flex-direction:column; vertical-align:bottom; } .seg i { font-style:normal; font-weight:800; color: var(--accent); min-height:1.2em; padding-right:.35em; font-size:.9em; } .seg span { white-space: pre; min-height:1.25em; }
+  .lab { font-weight:800; color: var(--dim); text-transform:uppercase; font-size:.8em; letter-spacing:.06em; margin-top:.6em; }
+  .row .txt b { white-space: nowrap; overflow:hidden; text-overflow: ellipsis; } .row.cur { border-left-color: var(--ok); }
+  #ed:not([hidden]) { flex:1; display:flex; flex-direction:column; gap:8px; min-height:0; }
+  #ed textarea { height: 100%; min-height: 240px; } #ed input { width:100%; }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Пісенник</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main>
+  <div id="left"><button class="btn main" id="new">+ Нова пісня</button><div id="sl"></div></div>
+  <div id="right">
+    <div class="tools" id="tools" hidden>
+      <button class="btn" id="tdn">♭ −</button><b id="tk">0</b><button class="btn" id="tup">♯ +</button>
+      <button class="btn" id="fdn">A−</button><button class="btn" id="fup">A+</button>
+      <button class="btn" id="chords">Акорди</button><button class="btn main" id="scroll">Прокрутка</button><input type="range" id="spd" min="5" max="60" value="20" style="width:110px">
+      <button class="btn" id="edit">Редагувати</button><button class="btn danger" id="del">Видалити</button>
+    </div>
+    <div id="sheet"><div class="msg">Обери пісню зліва або додай нову. Надсилати з телефона можна на сторінці «Телефон» → «Пісенник».</div></div>
+    <div id="ed" hidden><input type="text" id="et" placeholder="Назва" maxlength="80"><textarea id="ex" placeholder="Текст. Акорд пиши в квадратних дужках перед складом: [Am]слова [G]слова"></textarea><div class="bar"><button class="btn main" id="es">Зберегти</button><button class="btn" id="ec">Скасувати</button></div></div>
+  </div>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+var NOTES_S = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], NOTES_F = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+var songs = [], cur = null, size = 22, showCh = true, scrolling = false, timer = null, editing = false;
+function load() { try { songs = JSON.parse(localStorage.getItem('tt-songs')) || []; } catch (e) { songs = []; } }
+function save() { try { localStorage.setItem('tt-songs', JSON.stringify(songs)); } catch (e) { info('Не вистачає місця у сховищі.'); } }
+function info(t) { $('stTxt').textContent = t; }
+function noteIdx(n) { var i = NOTES_S.indexOf(n); return i >= 0 ? i : NOTES_F.indexOf(n); }
+var CH = /^([A-G][#b]?)([^\/\s]{0,9})(?:\/([A-G][#b]?))?$/;
+function trans(ch, k) {
+  var m = CH.exec(ch); if (!m || noteIdx(m[1]) < 0) return ch; var fl = /b/.test(m[1]) && m[1].length === 2 || /[b]/.test(m[3] || '') && (m[3] || '').length === 2;
+  var tab = fl ? NOTES_F : NOTES_S, r = tab[(noteIdx(m[1]) + k % 12 + 12) % 12] + m[2];
+  if (m[3] && noteIdx(m[3]) >= 0) r += '/' + tab[(noteIdx(m[3]) + k % 12 + 12) % 12];
+  return r;
+}
+function paintList() {
+  info('Пісень: ' + songs.length);
+  var box = $('sl'); box.innerHTML = '';
+  if (!songs.length) { box.innerHTML = '<div class="msg">Пісень ще немає.</div>'; return; }
+  songs.forEach(function (s) {
+    var r = document.createElement('div'); r.className = 'row' + (cur && cur.id === s.id ? ' cur' : ''); r.style.cursor = 'pointer'; r.innerHTML = '<div class="txt"><b></b><small></small></div>';
+    r.querySelector('b').textContent = s.title; r.querySelector('small').textContent = s.text.split('\n').length + ' рядків' + (s.key ? ' · тон ' + (s.key > 0 ? '+' : '') + s.key : '');
+    r.onclick = function () { open(s); }; box.appendChild(r);
+  });
+}
+function render() {
+  var sh = $('sheet'); sh.innerHTML = ''; sh.style.fontSize = size + 'px';
+  if (!cur) { sh.innerHTML = '<div class="msg">Обери пісню зліва.</div>'; return; }
+  cur.text.split('\n').forEach(function (line) {
+    var d = document.createElement('div'); d.className = 'ln';
+    var re = /\[([^\]]{1,12})\]/g, last = 0, m, parts = [], onlyLabel = false;
+    if (/^\s*\[[^\]]*\]\s*$/.test(line) && !CH.test(line.replace(/[\[\]\s]/g, ''))) onlyLabel = true;
+    if (onlyLabel) { d.className = 'lab'; d.textContent = line.replace(/[\[\]]/g, '').trim(); sh.appendChild(d); return; }
+    var first = true;
+    while ((m = re.exec(line))) {
+      if (!CH.test(m[1])) continue;
+      if (m.index > last || first) { var t0 = line.slice(last, m.index); if (t0 || !first) parts.push({ c: '', t: t0 }); }
+      parts.push({ c: m[1], t: '' }); last = m.index + m[0].length; first = false;
+    }
+    var tail = line.slice(last);
+    // кожен акорд прикріплюється до тексту, що йде за ним
+    var segs = [], pend = null; parts.forEach(function (p) { if (p.c) { if (pend) segs.push(pend); pend = { c: p.c, t: '' }; } else { if (pend) { pend.t += p.t; } else segs.push({ c: '', t: p.t }); } });
+    if (pend) { pend.t += tail; segs.push(pend); } else segs.push({ c: '', t: tail });
+    segs.forEach(function (s) { var e = document.createElement('span'); e.className = 'seg'; var i = document.createElement('i'); i.textContent = showCh && s.c ? trans(s.c, cur.key || 0) : ''; if (!showCh) i.style.display = 'none'; var t = document.createElement('span'); t.textContent = s.t || ' '; if (s.c && s.t.length < s.c.length && showCh) t.style.minWidth = (s.c.length + 0.4) + 'ch'; e.appendChild(i); e.appendChild(t); d.appendChild(e); });
+    sh.appendChild(d);
+  });
+}
+function open(s) { cur = s; editing = false; $('ed').hidden = true; $('sheet').hidden = false; $('tools').hidden = false; $('tk').textContent = (s.key > 0 ? '+' : '') + (s.key || 0); stopScroll(); render(); paintList(); }
+function setKey(d) { cur.key = ((cur.key || 0) + d + 12 + 6) % 12 - 6; $('tk').textContent = (cur.key > 0 ? '+' : '') + cur.key; save(); render(); paintList(); }
+$('tup').onclick = function () { setKey(1); }; $('tdn').onclick = function () { setKey(-1); };
+$('fup').onclick = function () { size = Math.min(48, size + 2); render(); }; $('fdn').onclick = function () { size = Math.max(14, size - 2); render(); };
+$('chords').onclick = function () { showCh = !showCh; this.classList.toggle('sel', showCh); render(); }; $('chords').classList.add('sel');
+function stopScroll() { scrolling = false; clearInterval(timer); $('scroll').classList.remove('sel'); $('scroll').textContent = 'Прокрутка'; }
+$('scroll').onclick = function () {
+  if (scrolling) { stopScroll(); return; } scrolling = true; this.classList.add('sel'); this.textContent = 'Стоп';
+  var acc = 0; timer = setInterval(function () { acc += +$('spd').value / 20; var px = Math.floor(acc); acc -= px; $('sheet').scrollTop += px; }, 50);
+};
+$('sheet').addEventListener('pointerdown', function () { if (scrolling) stopScroll(); });
+function edit(s) { editing = true; $('ed').hidden = false; $('sheet').hidden = true; $('tools').hidden = true; $('et').value = s ? s.title : ''; $('ex').value = s ? s.text : ''; $('ed').dataset.id = s ? s.id : ''; }
+$('new').onclick = function () { cur = null; edit(null); }; $('edit').onclick = function () { edit(cur); };
+$('ec').onclick = function () { $('ed').hidden = true; $('sheet').hidden = false; if (cur) $('tools').hidden = false; };
+$('es').onclick = function () {
+  var t = $('et').value.trim() || 'Без назви', x = $('ex').value; if (!x.trim()) return; var id = +$('ed').dataset.id;
+  if (id) { var s = songs.filter(function (z) { return z.id === id; })[0]; if (s) { s.title = t; s.text = x; cur = s; } } else { cur = { id: Date.now(), title: t, text: x, key: 0 }; songs.unshift(cur); }
+  save(); open(cur);
+};
+$('del').onclick = function () { if (this.dataset.s) { songs = songs.filter(function (z) { return z.id !== cur.id; }); save(); cur = null; $('tools').hidden = true; render(); paintList(); this.dataset.s = ''; this.textContent = 'Видалити'; } else { this.dataset.s = 1; this.textContent = 'Точно?'; var b = this; setTimeout(function () { b.dataset.s = ''; b.textContent = 'Видалити'; }, 3000); } };
+window.addEventListener('tt-songs', function () { var id = cur && cur.id; load(); if (!editing) { cur = songs.filter(function (z) { return z.id === id; })[0] || null; paintList(); if (cur) render(); } });
+load(); $('st').className = 'stat on'; info('Пісень: ' + songs.length); paintList();
+
+CarLink.start('songs');
+</script>
+</body>
+</html>
