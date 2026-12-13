@@ -51,6 +51,8 @@
     <div class="step"><button class="btn" data-k="soc" data-d="-5">−</button><b id="soc"></b><button class="btn" data-k="soc" data-d="5">+</button></div>
     <label>Обігрів або кондиціонер</label>
     <div class="seg" id="aux"></div>
+    <label>Вітер: + зустрічний, − попутний</label>
+    <div class="step"><button class="btn" data-k="wind" data-d="-5">−</button><b id="wind"></b><button class="btn" data-k="wind" data-d="5">+</button></div>
     <label>Середня потужність зарядки</label>
     <div class="seg" id="chg"></div>
   </div>
@@ -75,15 +77,18 @@ var AUX = [['Вимк.', 0.4], ['Помірно', 1.5], ['Зима', 3.5]];     
 var CHG = [50, 100, 150];
 var SPEEDS = [90, 100, 110, 120, 130, 140, 150, 160];
 var STOP = 6;                       // хвилин накладних на одну зарядну зупинку
-var s = { car: 'my', bat: 75, dist: 300, soc: 80, aux: 1, chg: 1 };
+var s = { car: 'my', bat: 75, dist: 300, soc: 80, aux: 1, chg: 1, wind: 0 };
 try { var o = JSON.parse(localStorage.getItem('tt-eco')); if (o && CARS[o.car]) s = o; } catch (e) {}
+if (typeof s.wind !== 'number') s.wind = 0;
+// свіжий вітер зі сторінки «Вітер» (не старіший за 45 хвилин) підставляється сам
+try { var w0 = JSON.parse(localStorage.getItem('tt-wind')); if (w0 && Date.now() - w0.ts < 45 * 60000) s.wind = Math.max(-40, Math.min(40, Math.round(w0.head / 5) * 5)); } catch (e) {}
 // якщо в «Скоро приїдемо» є активний маршрут, беремо його довжину
 try { var g = JSON.parse(localStorage.getItem('tt-arrive')); if (g && g.d0r > 20000) s.dist = Math.round(g.d0r / 5000) * 5; } catch (e) {}
 
 // Вт·год на кілометр при сталій швидкості v (км/год)
 function whkm(v) {
-  var c = CARS[s.car], ms = v / 3.6, crr = 0.010, rho = 1.2, eta = 0.88;
-  var force = crr * c.m * 9.81 + 0.5 * rho * c.cda * ms * ms;      // Н
+  var c = CARS[s.car], ms = v / 3.6, crr = 0.010, rho = 1.2, eta = 0.88, rel = ms + (s.wind || 0) / 3.6;
+  var force = crr * c.m * 9.81 + 0.5 * rho * c.cda * rel * Math.abs(rel);      // Н
   return force / eta / 3.6 + AUX[s.aux][1] * 1000 / v;
 }
 function hm(min) { var h = Math.floor(min / 60), m = Math.round(min % 60); if (m === 60) { h++; m = 0; } return h ? h + ':' + (m < 10 ? '0' : '') + m : m + ' хв'; }
@@ -100,6 +105,7 @@ function paint() {
   $('bat').innerHTML = s.bat + '<small>кВт·год</small>';
   $('dist').innerHTML = s.dist + '<small>км</small>';
   $('soc').innerHTML = s.soc + '<small>%</small>';
+  $('wind').innerHTML = (s.wind > 0 ? '+' : '') + s.wind + '<small>км/год</small>';
   var rows = calc(), best = rows.reduce(function (a, b) { return b.total < a.total ? b : a; }), body = $('rows');
   body.innerHTML = '';
   rows.forEach(function (r) {
@@ -134,7 +140,7 @@ function marks() {
 seg('car', Object.keys(CARS).map(function (k) { return { label: CARS[k].n.replace('Model ', ''), val: k }; }), 'car', function (k) { s.bat = CARS[k].bat; });
 seg('aux', AUX.map(function (a, i) { return { label: a[0], val: i }; }), 'aux');
 seg('chg', CHG.map(function (c, i) { return { label: c + ' кВт', val: i }; }), 'chg');
-var LIM = { bat: [40, 110], dist: [25, 1500], soc: [15, 100] };
+var LIM = { bat: [40, 110], dist: [25, 1500], soc: [15, 100], wind: [-40, 40] };
 Array.prototype.forEach.call(document.querySelectorAll('[data-k]'), function (b) {
   b.onclick = function () { var k = b.dataset.k; s[k] = Math.max(LIM[k][0], Math.min(LIM[k][1], s[k] + (+b.dataset.d))); paint(); };
 });

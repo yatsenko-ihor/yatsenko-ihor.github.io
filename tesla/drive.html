@@ -177,6 +177,9 @@
 
 <script src="trips.js"></script>
 <script src="zones.js"></script>
+<script src="osm.js"></script>
+<script src="limitlog.js"></script>
+<script src="limitcore.js"></script>
 <script>
 'use strict';
 
@@ -227,6 +230,7 @@ function onPos(p) {
   var spd = (c.speed != null && !isNaN(c.speed)) ? c.speed : derived;
   if (c.heading != null && !isNaN(c.heading) && spd > 1) lastHdg = c.heading;
   fix = { t: t, lat: c.latitude, lon: c.longitude, alt: c.altitude, acc: c.accuracy, spd: spd };
+  if (window.LimitCore) LimitCore.feed(fix);
   $('note').hidden = true;
   if (window.Zones) Zones.check(fix);
   if (window.Share) Share.push({ t: fix.t, lat: fix.lat, lon: fix.lon, alt: fix.alt, acc: fix.acc, spd: fix.spd, hdg: lastHdg });

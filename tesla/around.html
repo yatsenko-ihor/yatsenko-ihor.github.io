@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Що за вікном — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: flex; flex-direction: column; gap: 10px; padding: 14px; height: calc(100% - 60px); }
+  .cats { display: flex; gap: 8px; }
+  .cats .btn { flex: 1; min-height: 48px; padding: 0 4px; font-size: 14px; }
+  #list { overflow-y: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; min-height: 62px; }
+  .row .arrow { width: 32px; flex: none; text-align: center; font-size: 24px; color: var(--accent); display: inline-block; }
+  .row .txt { flex: 1; min-width: 0; }
+  .row b { display: block; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; flex: none; width: 76px; text-align: right; }
+  .row .btn { min-height: 44px; padding: 0 12px; font-size: 14px; flex: none; }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Що за вікном</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="cats" id="cats"></div>
+  <div id="list"><div class="msg">Чекаю на GPS…</div></div>
+  <div class="note">Назви рік, озер, гір і лісів з OpenStreetMap, відстань до найближчої точки. Стрілка показує напрямок відносно курсу.</div>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="osm.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var CATS = [['all', 'Усе'], ['river', 'Річки'], ['lake', 'Озера'], ['hill', 'Гори'], ['wood', 'Ліси'], ['park', 'Заповідники']];
+var SUB = { river: 'річка', canal: 'канал', lake: 'озеро чи водойма', peak: 'вершина', hill: 'пагорб', volcano: 'вулкан', wood: 'ліс', park: 'заповідник або парк' };
+var cat = 'all', items = [], at = null, loading = false, failAt = 0, R = 5000;
+function parse(j) {
+  var seen = {}, out = [];
+  (j.elements || []).forEach(function (e) {
+    var t = e.tags || {}, name = t.name; if (!name) return;
+    var kind, k;
+    if (t.waterway === 'river' || t.waterway === 'canal') { kind = 'river'; k = t.waterway; }
+    else if (t.natural === 'peak' || t.natural === 'hill' || t.natural === 'volcano') { kind = 'hill'; k = t.natural; }
+    else if (t.natural === 'water') { kind = 'lake'; k = 'lake'; }
+    else if (t.natural === 'wood' || t.landuse === 'forest') { kind = 'wood'; k = 'wood'; }
+    else if (t.leisure === 'nature_reserve' || t.boundary === 'national_park' || t.boundary === 'protected_area') { kind = 'park'; k = 'park'; }
+    else return;
+    var id = kind + '|' + name; if (seen[id]) return; seen[id] = 1;
+    var lat, lon, d;
+    if (e.geometry) {
+      d = Infinity;
+      e.geometry.forEach(function (p) { var x = OSM.hav(at.lat, at.lon, p.lat, p.lon); if (x < d) { d = x; lat = p.lat; lon = p.lon; } });
+    } else { var c = OSM.center(e); if (!c) return; lat = c.lat; lon = c.lon; d = OSM.hav(at.lat, at.lon, lat, lon); }
+    out.push({ kind: kind, k: k, name: name, lat: lat, lon: lon, ele: t.ele ? Math.round(parseFloat(t.ele)) : null, wiki: t.wikipedia || '' });
+  });
+  return out;
+}
+function load(f) {
+  loading = true; at = { lat: f.lat, lon: f.lon };
+  var c = R + ',' + f.lat.toFixed(5) + ',' + f.lon.toFixed(5);
+  var q = '[out:json][timeout:25];way(around:' + c + ')[waterway~"^(river|canal)$"][name]->.r;' +
+    '(nwr(around:' + c + ')[natural~"^(peak|volcano|hill|water|wood)$"][name];nwr(around:' + c + ')[landuse=forest][name];nwr(around:' + c + ')[leisure=nature_reserve][name];nwr(around:' + c + ')[boundary=national_park][name];)->.o;' +
+    '.r out tags geom 60;.o out center tags 160;';
+  OSM.q(q, { key: 'around' + f.lat.toFixed(2) + f.lon.toFixed(2), ttl: 900000 }).then(function (j) { items = parse(j); loading = false; failAt = 0; render(); },
+    function () { loading = false; failAt = Date.now(); render(); });
+}
+function render() {
+  var f = Geo.last(), box = $('list'); if (!f) return;
+  if (!items.length) { box.innerHTML = '<div class="msg"></div>'; box.firstChild.textContent = loading || !failAt ? 'Шукаю поруч…' : 'Не вдалося отримати дані карти. Пробую ще раз…'; return; }
+  var moving = f.hdg != null && f.spd > 1.5, list = items.filter(function (i) { return cat === 'all' || i.kind === cat; });
+  list.forEach(function (i) { i.d = OSM.hav(f.lat, f.lon, i.lat, i.lon); i.b = OSM.bearing(f.lat, f.lon, i.lat, i.lon); });
+  list.sort(function (a, b) { return a.d - b.d; });
+  box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<div class="msg">У радіусі ' + Geo.fmtDist(R) + ' нічого з іменем на карті немає.</div>'; return; }
+  var label = NavSend.label();
+  list.slice(0, 25).forEach(function (i) {
+    var r = document.createElement('div'); r.className = 'row';
+    var a = document.createElement('span'); a.className = 'arrow'; a.textContent = '↑'; a.style.transform = 'rotate(' + Math.round(moving ? i.b - f.hdg : i.b) + 'deg)';
+    var t = document.createElement('div'); t.className = 'txt';
+    var b = document.createElement('b'), sm = document.createElement('small');
+    b.textContent = i.name; sm.textContent = SUB[i.k] + (i.ele ? ' · ' + i.ele + ' м' : '');
+    t.appendChild(b); t.appendChild(sm);
+    var d = document.createElement('span'); d.className = 'd'; d.textContent = Geo.fmtDist(i.d);
+    var btn = document.createElement('button'); btn.className = 'btn'; btn.textContent = label;
+    btn.onclick = function () { NavSend.go({ title: i.name, lat: i.lat, lon: i.lon }); };
+    r.appendChild(a); r.appendChild(t); r.appendChild(d); r.appendChild(btn); box.appendChild(r);
+  });
+}
+function tick() {
+  var f = Geo.last(); if (!f) return;
+  $('st').className = 'stat ' + (items.length ? 'on' : failAt ? 'err' : 'connecting');
+  $('stTxt').textContent = items.length ? 'Знайдено: ' + items.length : failAt ? 'Немає даних карти' : 'Завантажую…';
+  if (!loading && Date.now() - failAt > 15000 && (!at || OSM.hav(at.lat, at.lon, f.lat, f.lon) > R / 3)) load(f);
+  if (!document.getElementById('navPop')) render();
+}
+CATS.forEach(function (c) {
+  var b = document.createElement('button'); b.className = 'btn' + (c[0] === cat ? ' sel' : ''); b.textContent = c[1];
+  b.onclick = function () { cat = c[0]; Array.prototype.forEach.call($('cats').children, function (x) { x.classList.toggle('sel', x === b); }); render(); };
+  $('cats').appendChild(b);
+});
+Geo.onError(function (m) { $('st').className = 'stat err'; $('stTxt').textContent = m; });
+var first = true; Geo.on(function () { if (first) { first = false; tick(); } });
+Geo.start(); CarLink.start('around'); setInterval(tick, 3000);
+</script>
+</body>
+</html>

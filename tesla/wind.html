@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вітер — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  .left { display: flex; align-items: center; justify-content: center; }
+  canvas { width: 100%; max-width: 330px; aspect-ratio: 1; }
+  .right { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .big { font-size: 40px; font-weight: 700; line-height: 1.1; }
+  .big small { font-size: 16px; font-weight: 500; color: var(--dim); margin-left: 4px; }
+  .lbl { font-size: 18px; font-weight: 600; margin-top: 2px; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 620px) { body { overflow: auto; } main { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Вітер</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="left"><canvas id="cv" width="660" height="660"></canvas></div>
+  <div class="right">
+    <div class="card">
+      <div class="cap">Складова вітру вздовж курсу</div>
+      <div class="big" id="head">–</div>
+      <div class="lbl" id="kind"></div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><span>Вітер</span><b id="w">–</b></div>
+      <div class="tile"><span>Пориви</span><b id="g">–</b></div>
+      <div class="tile"><span>Збоку</span><b id="cr">–</b></div>
+      <div class="tile"><span>Витрата через вітер</span><b id="dw">–</b></div>
+    </div>
+    <div class="card"><div class="note" id="note">Щоб оцінити вплив на витрату, потрібна швидкість і курс.</div></div>
+    <div class="seg"><button class="btn" id="spd">Швидкість: поточна</button></div>
+  </div>
+</main>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var CARS = { m3: 0.51, my: 0.59, ms: 0.56, mx: 0.67 }, wx = null, wxAt = null, wxT = 0, fixedV = 0;
+var car = 'my'; try { var e0 = JSON.parse(localStorage.getItem('tt-eco')); if (e0 && CARS[e0.car]) car = e0.car; } catch (e) {}
+var U = function (v) { return window.TTPref ? TTPref.speed(v) + ' ' + TTPref.speedUnit() : Math.round(v) + ' км/год'; };
+function fetchWx(f) {
+  wxT = Date.now(); wxAt = { lat: f.lat, lon: f.lon };
+  fetch('https://api.open-meteo.com/v1/forecast?latitude=' + f.lat.toFixed(3) + '&longitude=' + f.lon.toFixed(3) + '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kmh')
+    .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+    .then(function (j) { var c = j.current; if (c) wx = { s: c.wind_speed_10m, d: c.wind_direction_10m, g: c.wind_gusts_10m, t: Date.now() }; paint(); }, function () { paint(); });
+}
+function draw(ang, head, hdg, moving) {
+  var cv = $('cv'), g = cv.getContext('2d'), W = cv.width, c = W / 2, r = W * 0.42;
+  g.clearRect(0, 0, W, W);
+  g.strokeStyle = TTTheme.c('line'); g.lineWidth = 4; g.beginPath(); g.arc(c, c, r, 0, 7); g.stroke();
+  g.fillStyle = TTTheme.c('dim'); g.font = '600 28px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  var rot = moving ? -hdg : 0;
+  [['Пн', 0], ['Сх', 90], ['Пд', 180], ['Зх', 270]].forEach(function (p) { var a = (p[1] + rot - 90) * Math.PI / 180; g.fillText(p[0], c + Math.cos(a) * (r + 30), c + Math.sin(a) * (r + 30)); });
+  // авто: стрілка вгору
+  g.fillStyle = TTTheme.c('text'); g.beginPath(); g.moveTo(c, c - 46); g.lineTo(c + 24, c + 34); g.lineTo(c, c + 18); g.lineTo(c - 24, c + 34); g.closePath(); g.fill();
+  if (ang != null) {
+    // стрілка вітру: куди дме (від точки, звідки). ang — звідки дме відносно носа авто
+    var from = (ang + rot * 0) * Math.PI / 180, fx = c + Math.sin(from) * r * 0.92, fy = c - Math.cos(from) * r * 0.92, tx = c + Math.sin(from) * r * 0.3, ty = c - Math.cos(from) * r * 0.3;
+    var col = head > 3 ? TTTheme.c('rec') : head < -3 ? TTTheme.c('ok') : TTTheme.c('accent');
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 10; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(fx, fy); g.lineTo(tx, ty); g.stroke();
+    var a2 = Math.atan2(ty - fy, tx - fx);
+    g.beginPath(); g.moveTo(tx + Math.cos(a2) * 4, ty + Math.sin(a2) * 4); g.lineTo(tx - Math.cos(a2 - 0.5) * 38, ty - Math.sin(a2 - 0.5) * 38); g.lineTo(tx - Math.cos(a2 + 0.5) * 38, ty - Math.sin(a2 + 0.5) * 38); g.closePath(); g.fill();
+  }
+}
+function paint() {
+  var f = Geo.last(), moving = f && f.hdg != null && f.spd > 2;
+  if (!wx) { draw(null, 0, 0, false); $('st').className = 'stat connecting'; $('stTxt').textContent = f ? 'Завантажую вітер…' : 'Чекаю на GPS…'; return; }
+  $('st').className = 'stat on'; $('stTxt').textContent = 'Вітер обновлено ' + Math.round((Date.now() - wx.t) / 60000) + ' хв тому';
+  $('w').innerHTML = Math.round(window.TTPref ? TTPref.speed(wx.s) : wx.s) + '<small>' + (window.TTPref ? TTPref.speedUnit() : 'км/год') + '</small>';
+  $('g').innerHTML = Math.round(window.TTPref ? TTPref.speed(wx.g) : wx.g) + '<small>' + (window.TTPref ? TTPref.speedUnit() : 'км/год') + '</small>';
+  if (!moving) { draw(null, 0, 0, false); $('head').textContent = '–'; $('kind').textContent = 'Поїдь, щоб визначити курс'; $('cr').textContent = '–'; $('dw').textContent = '–'; return; }
+  // вітер дме ЗВІДКИ wx.d; кут між курсом і джерелом вітру: 0 — повністю зустрічний
+  var rel = ((wx.d - f.hdg) % 360 + 360) % 360, head = wx.s * Math.cos(rel * Math.PI / 180), cross = wx.s * Math.sin(rel * Math.PI / 180);
+  $('head').innerHTML = Math.round(Math.abs(window.TTPref ? TTPref.speed(head) : head)) + '<small>' + (window.TTPref ? TTPref.speedUnit() : 'км/год') + '</small>';
+  $('kind').textContent = head > 3 ? 'Зустрічний' : head < -3 ? 'Попутний' : 'Майже без складової вздовж курсу';
+  $('cr').innerHTML = Math.round(Math.abs(window.TTPref ? TTPref.speed(cross) : cross)) + '<small>' + (cross > 0 ? 'справа' : 'зліва') + '</small>';
+  var v = fixedV || f.spd * 3.6;
+  if (v < 30) v = 100;
+  var cda = CARS[car], eta = 0.88, d = 0.5 * 1.2 * cda * (Math.pow((v + head) / 3.6, 2) * Math.sign(v + head) - Math.pow(v / 3.6, 2)) / eta / 3.6;
+  var base = 0.5 * 1.2 * cda * Math.pow(v / 3.6, 2) / eta / 3.6, pct = base ? d / base * 100 : 0;
+  $('dw').innerHTML = (d >= 0 ? '+' : '−') + Math.abs(Math.round(d)) + '<small>Вт·год/км</small>';
+  $('note').textContent = 'На ' + U(v) + ' вітер ' + (d >= 0 ? 'додає' : 'забирає') + ' приблизно ' + Math.abs(Math.round(pct)) + '% до опору повітря, тобто ' + Math.abs(Math.round(d)) + ' Вт·год на кілометр. Дані «Тренера економії» оновлено.';
+  draw(rel, head, f.hdg, true);
+  try { localStorage.setItem('tt-wind', JSON.stringify({ head: head, ts: Date.now() })); } catch (e) {}
+}
+$('spd').onclick = function () { var o = [0, 90, 110, 130]; fixedV = o[(o.indexOf(fixedV) + 1) % o.length]; this.textContent = 'Швидкість: ' + (fixedV ? U(fixedV) : 'поточна'); paint(); };
+Geo.onError(function (m) { $('st').className = 'stat err'; $('stTxt').textContent = m; });
+Geo.on(function (f) { if (!wxAt || Date.now() - wxT > 600000 || Geo.hav(wxAt.lat, wxAt.lon, f.lat, f.lon) > 15000) fetchWx(f); paint(); });
+Geo.start(); draw(null, 0, 0, false);
+</script>
+</body>
+</html>

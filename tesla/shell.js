@@ -2,7 +2,7 @@
 // переклад (uk/de/en) і віддалені команди з телефона. Вантажиться з theme.js.
 (function () {
   'use strict';
-  window.TT_VERSION = '2026.12.13-4';
+  window.TT_VERSION='2026.12.13-5';
   var A = window.TTApps = [
     ['drive.html', 'Панель'], ['limit.html', 'Ліміт швидкості'], ['accel.html', 'Заміри розгону'], ['gmeter.html', 'G-метр'],
     ['guide.html', 'Гід по дорозі'], ['weather.html', 'Погода по дорозі'], ['rain.html', 'Радар дощу'], ['chargers.html', 'Зарядки поруч'],

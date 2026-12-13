@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мітки — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: flex; flex-direction: column; gap: 10px; padding: 14px; height: calc(100% - 60px); }
+  .cats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .cats .btn { min-height: 86px; flex-direction: column; gap: 4px; font-size: 14px; padding: 0 4px; }
+  .cats .btn b { font-size: 26px; }
+  .bar { display: flex; gap: 8px; align-items: center; }
+  .bar .btn { min-height: 44px; }
+  #cnt { margin-left: auto; color: var(--dim); font-size: 14px; }
+  #list { overflow-y: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .ic { font-size: 24px; width: 32px; text-align: center; flex: none; }
+  .row .txt { flex: 1; min-width: 0; }
+  .row b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; width: 70px; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 10px; font-size: 14px; flex: none; }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Мітки</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="cats" id="cats"></div>
+  <div class="bar">
+    <button class="btn" id="exp">GPX на телефон</button>
+    <button class="btn" id="copy">Скопіювати список</button>
+    <span id="cnt"></span>
+  </div>
+  <div id="list"></div>
+</main>
+
+<script src="trips.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var CATS = [['view', '🏞', 'Краєвид'], ['food', '☕', 'Кафе'], ['exit', '↗', 'З\'їзд'], ['fun', '★', 'Цікаво'], ['bad', '⚠', 'Проблема']];
+function load() { try { return JSON.parse(localStorage.getItem('tt-marks')) || []; } catch (e) { return []; } }
+function save(l) { try { localStorage.setItem('tt-marks', JSON.stringify(l.slice(0, 300))); } catch (e) {} }
+function cat(id) { for (var i = 0; i < CATS.length; i++) if (CATS[i][0] === id) return CATS[i]; return CATS[3]; }
+function toast(t) { NavSend.toast(t); }
+function add(c) {
+  var f = Geo.last();
+  if (!f) { toast('GPS ще не готовий'); return; }
+  var l = load(); l.unshift({ id: Date.now(), c: c[0], lat: f.lat, lon: f.lon, ts: Date.now() }); save(l); toast('Мітку «' + c[2] + '» збережено'); paint();
+}
+CATS.forEach(function (c) {
+  var b = document.createElement('button'); b.className = 'btn'; b.innerHTML = '<b>' + c[1] + '</b><span></span>'; b.lastChild.textContent = c[2];
+  b.onclick = function () { add(c); }; $('cats').appendChild(b);
+});
+function paint() {
+  var l = load(), f = Geo.last(), box = $('list'), lbl = NavSend.label();
+  $('cnt').textContent = l.length + ' міток';
+  box.innerHTML = '';
+  if (!l.length) { box.innerHTML = '<div class="msg">Натисни кнопку, коли проїжджаєш цікаве місце: точка збережеться з часом.</div>'; return; }
+  l.forEach(function (m) {
+    var c = cat(m.c), r = document.createElement('div'); r.className = 'row';
+    var ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = c[1];
+    var t = document.createElement('div'); t.className = 'txt';
+    var b = document.createElement('b'), s = document.createElement('small'), d = new Date(m.ts);
+    b.textContent = m.title || c[2]; s.textContent = d.toLocaleString('uk-UA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + m.lat.toFixed(4) + ', ' + m.lon.toFixed(4);
+    t.appendChild(b); t.appendChild(s);
+    var dist = document.createElement('span'); dist.className = 'd'; dist.textContent = f ? Geo.fmtDist(Geo.hav(f.lat, f.lon, m.lat, m.lon)) : '';
+    var go = document.createElement('button'); go.className = 'btn'; go.textContent = lbl;
+    go.onclick = function () { NavSend.go({ title: m.title || c[2], lat: m.lat, lon: m.lon }); };
+    var del = document.createElement('button'); del.className = 'btn danger'; del.textContent = '✕';
+    del.onclick = function () { if (del.dataset.s) { save(load().filter(function (x) { return x.id !== m.id; })); paint(); } else { del.dataset.s = 1; del.textContent = '?'; setTimeout(function () { del.dataset.s = ''; del.textContent = '✕'; }, 2500); } };
+    r.appendChild(ic); r.appendChild(t); r.appendChild(dist); r.appendChild(go); r.appendChild(del); box.appendChild(r);
+  });
+}
+function gpx() {
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Tesla Toolbox" xmlns="http://www.topografix.com/GPX/1/1">' + load().map(function (m) {
+    var c = cat(m.c); return '<wpt lat="' + m.lat.toFixed(6) + '" lon="' + m.lon.toFixed(6) + '"><time>' + new Date(m.ts).toISOString() + '</time><name>' + c[2].replace(/[<&]/g, '') + '</name></wpt>';
+  }).join('') + '</gpx>';
+}
+$('exp').onclick = function () {
+  if (!load().length) { toast('Міток ще немає'); return; }
+  if (!CarLink.sendBig('backup', 'marks.gpx', gpx())) toast('Телефон не підключено');
+  else toast('GPX надіслано на телефон');
+};
+$('copy').onclick = function () {
+  var t = load().map(function (m) { return cat(m.c)[2] + ': ' + m.lat.toFixed(5) + ', ' + m.lon.toFixed(5); }).join('\n');
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Скопійовано'); }, function () { toast('Не вдалося скопіювати'); });
+};
+Geo.on(function () { $('st').className = 'stat on'; $('stTxt').textContent = 'GPS на зв\'язку'; });
+Geo.onError(function (m) { $('st').className = 'stat err'; $('stTxt').textContent = m; });
+Geo.start(); CarLink.start('marks'); paint(); setInterval(paint, 5000);
+</script>
+</body>
+</html>

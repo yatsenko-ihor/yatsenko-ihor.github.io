@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Аварійна картка — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 12px; }
+  .coord { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; user-select: text; -webkit-user-select: text; }
+  .coord small { display: block; font-size: 14px; font-weight: 500; color: var(--dim); margin-top: 4px; }
+  .em { font-size: 54px; font-weight: 800; color: var(--rec); line-height: 1; }
+  .em small { font-size: 15px; color: var(--dim); font-weight: 500; display: block; margin-top: 6px; }
+  .nums { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .nums span { background: var(--btn); border: 1px solid var(--line); padding: 6px 10px; font-size: 15px; }
+  .nums b { font-size: 18px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row .btn { flex: 1; min-width: 130px; }
+  .chk { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 16px; line-height: 1.35; min-height: 48px; }
+  .chk input { width: 26px; height: 26px; flex: none; accent-color: var(--accent); margin-top: 1px; }
+  .chk.done span { color: var(--dim); text-decoration: line-through; }
+  .f { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .f label { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+  .f input, .f textarea { width: 100%; height: 46px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; }
+  .f textarea { height: 70px; padding: 8px 12px; }
+  .data div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 16px; }
+  .data div span:first-child { color: var(--dim); }
+  .warn { color: var(--warn); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chips .btn { min-height: 38px; padding: 0 12px; font-size: 14px; }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Аварійна картка</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="col">
+    <div class="card">
+      <div class="cap">Де я зараз</div>
+      <div class="coord" id="coord">–<small id="addr"></small></div>
+      <p class="note" id="marker" style="margin:10px 0 0"></p>
+      <div class="row" style="margin-top:10px">
+        <button class="btn main" id="copyTxt">Скопіювати для диспетчера</button>
+        <button class="btn" id="toPhone">На телефон</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="cap">Екстрені номери</div>
+      <div class="chips" id="chips"></div>
+      <div class="em" id="em">112<small id="emNote"></small></div>
+      <div class="nums" id="nums"></div>
+      <p class="note" style="margin:10px 0 0">Авто не телефонує: набери номер на телефоні й продиктуй координати з цієї картки. 112 працює в усіх країнах ЄС.</p>
+    </div>
+    <div class="card">
+      <div class="cap">Мої дані <button class="btn" id="edit" style="min-height:34px;padding:0 12px;font-size:13px;margin-left:8px">Змінити</button></div>
+      <div class="data" id="data"></div>
+      <div class="f" id="form" hidden>
+        <label>Ім'я</label><input id="f_name" maxlength="60">
+        <label>Мій телефон</label><input id="f_phone" maxlength="30">
+        <label>Номер авто</label><input id="f_plate" maxlength="20">
+        <label>Страховик</label><input id="f_ins" maxlength="60">
+        <label>Номер полісу</label><input id="f_pol" maxlength="40">
+        <label>Телефон допомоги страховика</label><input id="f_insph" maxlength="30">
+        <label>Контакт на випадок біди: ім'я й телефон</label><input id="f_ice" maxlength="80">
+        <label>Примітки</label><textarea id="f_note" maxlength="300"></textarea>
+        <button class="btn main" id="save">Зберегти</button>
+        <p class="note" style="margin:0">Зберігається лише в браузері авто. Перед тим як віддати авто, стеріть дані на сторінці «Дані й оновлення».</p>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="cap">Після ДТП, по порядку</div>
+    <div id="steps"></div>
+    <p class="note warn" style="margin:10px 0 0">Це пам'ятка, а не юридична порада. Вимоги залежать від країни й ситуації.</p>
+  </div>
+</main>
+<script src="countries.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="osm.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var NUMS = { DE: [['Поліція', '110']], AT: [['Поліція', '133'], ['Швидка', '144'], ['Пожежна', '122']], CH: [['Поліція', '117'], ['Швидка', '144'], ['Пожежна', '118']],
+  FR: [['Поліція', '17'], ['Швидка', '15'], ['Пожежна', '18']], PL: [['Поліція', '997'], ['Швидка', '999'], ['Пожежна', '998']], CZ: [['Поліція', '158'], ['Швидка', '155'], ['Пожежна', '150']],
+  SK: [['Поліція', '158'], ['Швидка', '155'], ['Пожежна', '150']], HU: [['Поліція', '107'], ['Швидка', '104'], ['Пожежна', '105']], UA: [['Пожежна', '101'], ['Поліція', '102'], ['Швидка', '103']] };
+var STEPS = ['Зупинись, увімкни аварійну сигналізацію, одягни світловідбивний жилет.', 'Виставь знак аварійної зупинки: на автомагістралі за сто метрів і більше, поза нею ближче. Відстань залежить від країни.',
+  'Перевір людей. Якщо хтось поранений або є небезпека, телефонуй 112 і кажи, що це електромобіль.', 'Вийди з авто й стань за відбійником, не на проїзній частині.',
+  'Якщо з батареї йде дим, шипіння або полум\'я: відійди щонайменше на п\'ятнадцять метрів, не торкайся авто й повідом диспетчера.', 'Сфотографуй загальний план, пошкодження, номери обох авто, знаки й розмітку.',
+  'Обміняйся даними: ім\'я, адреса, телефон, номер авто, страховик і поліс. Запиши свідків.', 'Не визнавай вини й не підписуй того, чого не розумієш. Європротокол заповнюйте разом і лише якщо згодні обидві сторони.',
+  'Викликай поліцію, якщо є поранені, інша сторона відмовляється давати дані або схожа на нетверезу, чи авто не можна відігнати.', 'Повідом страховика й домовся про евакуацію; телефон допомоги страховика є в «Моїх даних».'];
+var f = null, cc = '', road = '', marker = null, mkAt = null, addrAt = 0, loading = false;
+try { cc = localStorage.getItem('tt-country') || ''; } catch (e) {}
+if (!NUMS[cc] && !COUNTRIES[cc]) cc = 'DE';
+function load() { try { return JSON.parse(localStorage.getItem('tt-sos')) || {}; } catch (e) { return {}; } }
+var D = load();
+var FIELDS = [['name', 'Ім\'я'], ['phone', 'Мій телефон'], ['plate', 'Номер авто'], ['ins', 'Страховик'], ['pol', 'Номер полісу'], ['insph', 'Допомога страховика'], ['ice', 'Контакт на випадок біди'], ['note', 'Примітки']];
+function paintData() {
+  var box = $('data'); box.innerHTML = ''; var any = false;
+  FIELDS.forEach(function (x) { if (!D[x[0]]) return; any = true; var r = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = x[1]; b.textContent = D[x[0]]; r.appendChild(a); r.appendChild(b); box.appendChild(r); });
+  if (!any) box.innerHTML = '<p class="note" style="margin:0">Дані не заповнено. Натисни «Змінити».</p>';
+}
+$('edit').onclick = function () {
+  var show = $('form').hidden; $('form').hidden = !show; $('data').hidden = show;
+  if (show) FIELDS.forEach(function (x) { $('f_' + x[0]).value = D[x[0]] || ''; });
+};
+$('save').onclick = function () {
+  FIELDS.forEach(function (x) { D[x[0]] = $('f_' + x[0]).value.trim(); });
+  try { localStorage.setItem('tt-sos', JSON.stringify(D)); } catch (e) {}
+  $('form').hidden = true; $('data').hidden = false; paintData();
+};
+function paintNums() {
+  var c = COUNTRIES[cc] || {}, en = c.em || '112';
+  $('em').firstChild.nodeValue = en; $('emNote').textContent = c.emNote || 'Єдиний номер екстрених служб' + (c.n ? ': ' + c.n : '');
+  var n = $('nums'); n.innerHTML = '';
+  (NUMS[cc] || []).forEach(function (p) { var s = document.createElement('span'); s.innerHTML = '<b></b> '; s.firstChild.textContent = p[1]; s.appendChild(document.createTextNode(p[0])); n.appendChild(s); });
+  Array.prototype.forEach.call($('chips').children, function (b) { b.classList.toggle('sel', b.dataset.c === cc); });
+}
+COUNTRY_ORDER.forEach(function (k) {
+  var b = document.createElement('button'); b.className = 'btn'; b.dataset.c = k; b.textContent = k; b.title = COUNTRIES[k].n;
+  b.onclick = function () { cc = k; paintNums(); }; $('chips').appendChild(b);
+});
+STEPS.forEach(function (t, i) {
+  var l = document.createElement('label'); l.className = 'chk'; var c = document.createElement('input'); c.type = 'checkbox'; var s = document.createElement('span'); s.textContent = (i + 1) + '. ' + t;
+  c.onchange = function () { l.classList.toggle('done', c.checked); }; l.appendChild(c); l.appendChild(s); $('steps').appendChild(l);
+});
+function coordText() { return f ? f.lat.toFixed(5) + ', ' + f.lon.toFixed(5) : ''; }
+function dispatchText() {
+  var t = 'Координати: ' + coordText() + (f && f.acc ? ' (точність ±' + Math.round(f.acc) + ' м)' : '');
+  if (road) t += '\nДорога: ' + road;
+  if (marker) t += '\nНайближчий стовпчик: ' + marker.txt;
+  if (D.plate) t += '\nНомер авто: ' + D.plate;
+  t += '\nЕлектромобіль Tesla.';
+  if (D.phone) t += '\nМій телефон: ' + D.phone;
+  return t;
+}
+function lookup() {
+  if (!f || loading || (mkAt && OSM.hav(mkAt.lat, mkAt.lon, f.lat, f.lon) < 150 && Date.now() - addrAt < 120000)) return;
+  loading = true; mkAt = { lat: f.lat, lon: f.lon }; addrAt = Date.now(); var at = f;
+  OSM.q('[out:json][timeout:15];(node(around:2500,' + f.lat.toFixed(5) + ',' + f.lon.toFixed(5) + ')[highway=milestone];node(around:2500,' + f.lat.toFixed(5) + ',' + f.lon.toFixed(5) + ')[emergency=phone];);out tags;', { timeout: 15000 }).then(function (j) {
+    var best = null, bd = Infinity;
+    (j.elements || []).forEach(function (e) { var d = OSM.hav(at.lat, at.lon, e.lat, e.lon); if (d < bd) { bd = d; best = e; } });
+    if (best) {
+      var t = best.tags || {}, label = t.distance ? 'км ' + t.distance : t.name || t.ref || (t.emergency === 'phone' ? 'аварійний телефон' : 'позначка');
+      marker = { txt: label + ', ' + Geo.fmtDist(bd) + ' від тебе', d: bd };
+    } else marker = null;
+    $('marker').textContent = marker ? 'Найближчий стовпчик за картою: ' + marker.txt + '.' : 'Кілометрового стовпчика поруч на карті немає.';
+    loading = false;
+  }, function () { loading = false; $('marker').textContent = 'Стовпчик не визначено: немає даних карти.'; });
+  fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=uk&lat=' + f.lat.toFixed(5) + '&lon=' + f.lon.toFixed(5)).then(function (r) { return r.json(); }).then(function (j) {
+    var a = j.address || {}; road = [a.road, a.city || a.town || a.village || a.municipality].filter(Boolean).join(', ');
+    if (a.country_code && COUNTRIES[a.country_code.toUpperCase()]) { cc = a.country_code.toUpperCase(); paintNums(); }
+    $('addr').textContent = road;
+  }, function () {});
+}
+function paint() {
+  if (!f) return;
+  $('coord').firstChild.nodeValue = f.lat.toFixed(5) + ', ' + f.lon.toFixed(5);
+  $('st').className = 'stat on'; $('stTxt').textContent = 'GPS ±' + Math.round(f.acc || 0) + ' м';
+}
+$('copyTxt').onclick = function () {
+  var b = this, t = dispatchText(), done = function (ok) { b.textContent = ok ? 'Скопійовано ✓' : 'Не вдалося'; setTimeout(function () { b.textContent = 'Скопіювати для диспетчера'; }, 2500); };
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { done(true); }, function () { done(false); }); else done(false);
+};
+$('toPhone').onclick = function () { if (f) NavSend.go({ title: 'Аварійна позиція' + (road ? ': ' + road : ''), lat: f.lat, lon: f.lon }); };
+Geo.on(function (x) { f = x; paint(); lookup(); });
+Geo.onError(function (m) { $('st').className = 'stat err'; $('stTxt').textContent = m; });
+paintData(); paintNums(); Geo.start(); CarLink.start('sos');
+setInterval(function () { lookup(); }, 30000);
+</script>
+</body>
+</html>

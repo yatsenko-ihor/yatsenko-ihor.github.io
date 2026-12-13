@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Чужі знаки — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: flex; flex-direction: column; gap: 10px; padding: 12px; height: calc(100% - 60px); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chips .btn { min-height: 44px; padding: 0 14px; font-size: 15px; }
+  #list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
+  .rule { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); padding: 10px 12px; display: flex; gap: 12px; }
+  .rule.chk { border-left-color: var(--warn); }
+  .rule svg { width: 74px; height: 74px; flex: none; }
+  .rule b { display: block; font-size: 17px; margin-bottom: 3px; }
+  .rule p { margin: 0; font-size: 14px; line-height: 1.4; color: var(--dim); }
+  .rule em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--warn); text-transform: uppercase; letter-spacing: .05em; }
+  .none { grid-column: 1 / -1; }
+  @media (max-width: 700px) { #list { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Чужі знаки й правила</h1>
+</nav>
+<main>
+  <div class="chips" id="chips"></div>
+  <div id="list"></div>
+  <div class="note">Пам'ятка зі звичайних правил, не юридична довідка. Позначка «перевір» означає, що правило залежить від міста чи змінюється: звір його перед поїздкою.</div>
+</main>
+<script src="countries.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+// піктограми: прості фігури, не копії офіційних знаків
+var S = '<svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">';
+var IC = {
+  rescue: S + '<rect x="6" y="4" width="68" height="72" fill="#3a404d"/><path d="M26 4v72M54 4v72" stroke="#fff" stroke-width="2" stroke-dasharray="7 6" fill="none"/><rect x="9" y="12" width="14" height="24" rx="3" fill="#6db7ff"/><rect x="57" y="12" width="14" height="24" rx="3" fill="#6db7ff"/><rect x="9" y="44" width="14" height="24" rx="3" fill="#6db7ff"/><rect x="57" y="44" width="14" height="24" rx="3" fill="#6db7ff"/><path d="M40 70V30M33 38l7-9 7 9" stroke="#ef5a6f" stroke-width="5" fill="none"/></svg>',
+  zip: S + '<rect x="6" y="4" width="68" height="72" fill="#3a404d"/><path d="M40 4v30" stroke="#fff" stroke-width="2" fill="none"/><rect x="14" y="40" width="16" height="26" rx="3" fill="#6db7ff"/><rect x="50" y="22" width="16" height="26" rx="3" fill="#e0a83a"/><path d="M22 36c0-14 10-14 18-20" stroke="#2fbf8f" stroke-width="4" fill="none"/></svg>',
+  right: S + '<rect x="4" y="30" width="72" height="20" fill="#3a404d"/><rect x="30" y="4" width="20" height="72" fill="#3a404d"/><rect x="52" y="35" width="18" height="10" rx="3" fill="#e0a83a"/><rect x="35" y="52" width="10" height="18" rx="3" fill="#6db7ff"/><path d="M68 40h-8" stroke="#ef5a6f" stroke-width="3"/><path d="M40 30c0-6 4-10 8-14" stroke="#fff" stroke-width="0" fill="none"/></svg>',
+  tram: S + '<rect x="8" y="22" width="64" height="32" rx="7" fill="#d3503f"/><rect x="14" y="28" width="12" height="12" fill="#cfe8ff"/><rect x="34" y="28" width="12" height="12" fill="#cfe8ff"/><rect x="54" y="28" width="12" height="12" fill="#cfe8ff"/><path d="M4 60h72M4 68h72M20 56v16M60 56v16" stroke="#8f97aa" stroke-width="3" fill="none"/><path d="M40 8l-6 14M40 8l6 14" stroke="#8f97aa" stroke-width="2" fill="none"/></svg>',
+  eco: S + '<circle cx="40" cy="40" r="32" fill="#fff" stroke="#d81e2c" stroke-width="6"/><circle cx="40" cy="40" r="19" fill="#2fbf8f"/><text x="40" y="46" text-anchor="middle" font-size="16" font-weight="800" fill="#fff" font-family="sans-serif">ECO</text></svg>',
+  play: S + '<rect x="6" y="6" width="68" height="68" rx="6" fill="#2b6cb0"/><circle cx="30" cy="24" r="6" fill="#fff"/><path d="M30 32l-8 14 8 4 6 16M30 34l10 8M52 28l4 40" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="56" cy="22" r="5" fill="#fff"/></svg>',
+  zone: S + '<circle cx="40" cy="40" r="32" fill="#fff" stroke="#d81e2c" stroke-width="7"/><text x="40" y="52" text-anchor="middle" font-size="32" font-weight="800" fill="#111" font-family="sans-serif">30</text></svg>',
+  vest: S + '<path d="M22 10l18 10 18-10 10 14-8 8v40H20V32l-8-8z" fill="#e8d633"/><path d="M26 44h28M26 56h28" stroke="#cfd3d9" stroke-width="5"/></svg>',
+  lights: S + '<circle cx="34" cy="40" r="20" fill="#e8d633"/><path d="M58 28h18M58 40h18M58 52h18" stroke="#e8d633" stroke-width="5" stroke-linecap="round"/></svg>',
+  vignette: S + '<rect x="8" y="14" width="64" height="52" rx="6" fill="#2fbf8f"/><path d="M26 28l14 26 14-26" stroke="#fff" stroke-width="7" fill="none"/></svg>',
+  post: S + '<rect x="4" y="24" width="72" height="34" rx="8" fill="#e8d633"/><circle cx="20" cy="62" r="7" fill="#333"/><circle cx="60" cy="62" r="7" fill="#333"/><path d="M32 41a8 8 0 1 0 14 0c0-5-5-5-5-9" stroke="#333" stroke-width="3" fill="none"/></svg>',
+  round: S + '<circle cx="40" cy="40" r="32" fill="#2b6cb0"/><path d="M40 20a20 20 0 0 1 18 12M60 40a20 20 0 0 1-12 18M40 60a20 20 0 0 1-18-12M20 40a20 20 0 0 1 12-18" stroke="#fff" stroke-width="5" fill="none"/></svg>',
+  ped: S + '<rect x="6" y="6" width="68" height="68" fill="#3a404d"/><path d="M6 24h68M6 36h68M6 48h68M6 60h68" stroke="#fff" stroke-width="7"/><circle cx="40" cy="14" r="6" fill="#e0a83a"/></svg>',
+  snow: S + '<circle cx="40" cy="40" r="30" fill="#2b6cb0"/><path d="M40 16v48M19 28l42 24M19 52l42-24" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>',
+  alc: S + '<rect x="6" y="6" width="68" height="68" rx="6" fill="#3a404d"/><path d="M28 18h24l-4 22v12h8v6H24v-6h8V40z" fill="#fff"/><path d="M12 12l56 56" stroke="#ef5a6f" stroke-width="6"/></svg>',
+  hi: S + '<rect x="6" y="6" width="68" height="68" rx="6" fill="#3a404d"/><path d="M12 56l16-22 12 14 10-10 18 18" stroke="#2fbf8f" stroke-width="5" fill="none"/></svg>'
+};
+var R = {
+  DE: [
+    ['rescue', 'Аварійний коридор', 'У заторі чи повільному русі на дорозі з двома й більше смугами заздалегідь звільни прохід: ліва смуга тисне вліво, усі інші вправо. Це роблять одразу, не чекаючи сирени.'],
+    ['zip', 'Застібка-блискавка', 'Там, де смуга закінчується, їдь її до кінця й перебудовуйся по одному авто по черзі. Той, хто на вільній смузі, пропускає по одному.'],
+    ['right', 'Пріоритет справа', 'На перехресті без знаків і світлофора перевагу має той, хто їде справа. Часто це вузькі житлові вулиці.'],
+    ['round', 'Кільце', 'Якщо при в\'їзді стоїть знак «Дай дорогу», перевагу має той, хто вже в кільці. Показуй поворот на виїзді.'],
+    ['tram', 'Трамвай', 'Трамвай зазвичай має перевагу. Не зупиняйся на рейках. Біля зупинки без острівця зупинись, поки пасажири заходять і виходять.'],
+    ['ped', 'Пішохідний перехід', 'Пішохід, що чекає біля зебри, має перевагу. Не обганяй біля переходу.'],
+    ['play', 'Житлова зона «Spielstraße»', 'Їдь швидкістю кроку (приблизно 4–7 км/год), пішоходи мають перевагу, діти можуть грати на проїзній частині.'],
+    ['zone', 'Зона 30', 'Ліміт 30 діє в усій зоні до знака завершення. Світлофорів зазвичай немає, діє «справа».'],
+    ['eco', 'Екозона «Umweltzone»', 'У багатьох містах потрібна наліпка. Електромобілі зазвичай звільнені, але правило залежить від міста', 1],
+    ['hi', 'Автобан: ліва смуга для обгону', 'Обгін справа заборонений, крім повільного потоку. Загального ліміту немає, є рекомендована швидкість 130.'],
+    ['vest', 'Жилет і аптечка', 'У авто мають бути світловідбивний жилет, знак аварійної зупинки й аптечка за німецьким стандартом. Перевір комплект перед поїздкою.', 1],
+    ['snow', 'Зимові шини', 'За снігу, ожеледі чи льоду потрібні зимові шини з відповідним маркуванням, навіть якщо календарної дати немає.']
+  ],
+  AT: [
+    ['rescue', 'Аварійний коридор (Rettungsgasse)', 'У заторі на дорозі з кількома смугами ліва смуга тисне вліво, усі інші вправо, щоб лишився прохід посередині.'],
+    ['vignette', 'Віньєтка', 'На автобанах і швидкісних дорогах потрібна. Цифрова віньєтка, куплена онлайн, починає діяти не одразу, див. «Країна».'],
+    ['snow', 'Зимові шини', 'З листопада до середини квітня зимові шини обов\'язкові за зимових умов на дорозі.', 1],
+    ['right', 'Пріоритет справа', 'Без знаків і розмітки на рівнозначному перехресті перевагу має той, хто справа.'],
+    ['tram', 'Трамвай', 'Трамвай має перевагу, не зупиняйся на рейках.']
+  ],
+  CH: [
+    ['vignette', 'Віньєтка', 'Лише річна, потрібна навіть для транзиту. Є наліпка й цифрова.'],
+    ['lights', 'Світло вдень', 'Їдь із ближнім світлом або денними вогнями цілий день.'],
+    ['post', 'Поштовий автобус', 'На гірських дорогах авто з сигналом-рогом на знаку має перевагу. Притримуйся й дай дорогу.', 1],
+    ['rescue', 'Аварійний коридор', 'У заторі на автомагістралі водії залишають прохід для рятувальників.'],
+    ['right', 'Пріоритет справа', 'Без знаків перевагу має той, хто їде справа.']
+  ],
+  FR: [
+    ['right', 'Priorité à droite', 'Без знаків і світлофора перевагу має той, хто справа, також у місті. Знак «пріоритетна дорога» (жовтий ромб) це скасовує.'],
+    ['round', 'Кільце', 'Пріоритет має авто в кільці, перед в\'їздом перепускай.'],
+    ['eco', 'Crit\'Air і ZFE', 'У зонах низьких викидів потрібна наліпка Crit\'Air; електромобілі мають найвищу категорію. Перевір місто.', 1],
+    ['vest', 'Жилет і знак', 'У авто мають бути жилет і знак аварійної зупинки.'],
+    ['vignette', 'Автомагістралі платні', 'Оплата на шлагбаумах або транспондером. Готуй картку.']
+  ],
+  PL: [
+    ['lights', 'Світло цілодобово', 'Ближнє світло або денні вогні потрібні цілий рік, також удень.'],
+    ['ped', 'Пішохід на переході', 'Пішохід, що наближається до переходу чи вже на ньому, має перевагу. Пригальмуй заздалегідь.'],
+    ['alc', 'Алкоголь', 'Норма 0,2 проміле. Краще не пити зовсім.'],
+    ['tram', 'Трамвай', 'Трамвай має перевагу на спільних ділянках, не зупиняйся на рейках.']
+  ],
+  CZ: [
+    ['lights', 'Світло цілий рік', 'Ближнє світло або денні вогні потрібні вдень цілий рік.'],
+    ['alc', 'Нуль алкоголю', 'Допустимого вмісту немає, штрафи високі.'],
+    ['vest', 'Жилет', 'Світловідбивний жилет має бути в авто.'],
+    ['vignette', 'Е-віньєтка', 'Електронна, привʼязана до номера. Для електромобілів перевір пільги на офіційному сайті.', 1],
+    ['snow', 'Зимові шини', 'З листопада до кінця березня за зимових умов на дорозі зимові шини обов\'язкові.', 1]
+  ]
+};
+var cc = '';
+try { cc = localStorage.getItem('tt-country') || ''; } catch (e) {}
+if (!R[cc]) cc = 'DE';
+function paint() {
+  Array.prototype.forEach.call($('chips').children, function (b) { b.classList.toggle('sel', b.dataset.c === cc); });
+  var box = $('list'); box.innerHTML = '';
+  (R[cc] || []).forEach(function (r) {
+    var d = document.createElement('div'); d.className = 'rule' + (r[3] ? ' chk' : '');
+    d.innerHTML = IC[r[0]] + '<div><b></b><p></p></div>'; d.querySelector('b').textContent = r[1]; d.querySelector('p').textContent = r[2];
+    if (r[3]) { var e = document.createElement('em'); e.textContent = 'перевір'; d.querySelector('div').insertBefore(e, d.querySelector('b')); }
+    box.appendChild(d);
+  });
+}
+Object.keys(R).forEach(function (k) {
+  var b = document.createElement('button'); b.className = 'btn'; b.dataset.c = k; b.textContent = (COUNTRIES[k] ? COUNTRIES[k].n : k);
+  b.onclick = function () { cc = k; paint(); }; $('chips').appendChild(b);
+});
+var oth = document.createElement('span'); oth.className = 'note'; oth.style.alignSelf = 'center'; oth.textContent = 'Інших країн поки немає. Ліміти й плату див. у «Країні».'; $('chips').appendChild(oth);
+paint();
+</script>
+</body>
+</html>

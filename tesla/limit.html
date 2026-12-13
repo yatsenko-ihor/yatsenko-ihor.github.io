@@ -68,6 +68,7 @@
 <script src="zones.js"></script>
 <script src="share.js"></script>
 <script src="geo.js"></script>
+<script src="limitlog.js"></script>
 <script>
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
@@ -168,6 +169,7 @@ function paint() {
   else if (lim) { sign.className = ''; sign.textContent = lim.v; }
   else { sign.className = 'unk'; sign.textContent = '?'; if (w) $('approx').textContent = 'для цієї дороги ліміт на карті не вказано'; }
 
+  if (window.LimitLog) LimitLog.sample(f, lim && lim.v ? lim.v : null, $('road').textContent, kmh, tol);
   var over = !!(lim && lim.v && kmh > lim.v + tol);
   document.body.classList.toggle('over', over);
   $('over').textContent = over ? 'Перевищення на ' + Math.round(kmh - lim.v) + ' км/год' : '';
