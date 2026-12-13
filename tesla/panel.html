@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конструктор панелі — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  main { padding:12px; }
+  #grid { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; height: calc(100% - 70px); }
+  #grid.n1 { grid-template-columns: 1fr; } #grid.n2, #grid.n4 { grid-template-columns: 1fr 1fr; }
+  .w { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius:0; padding: 10px 14px; display:flex; flex-direction:column; justify-content:center; min-height:0; overflow:hidden; }
+  .w .l { font-size:13px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  .w .v { font-size: 64px; font-weight:800; line-height:1.05; font-variant-numeric: tabular-nums; }
+  .w .v small { font-size: 20px; font-weight:500; color: var(--dim); margin-left:6px; }
+  .w .s { font-size:15px; color:var(--dim); }
+  .w.over .v { color: var(--rec); } .w.over { border-left-color: var(--rec); }
+  .w .pm { display:flex; gap:8px; margin-top:6px; } .w .pm .btn { min-height:44px; flex:1; font-size:22px; padding:0; }
+  .edit { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
+  .ei { display:flex; align-items:center; gap:10px; background: var(--card); border:1px solid var(--line); padding:6px 10px; min-height:54px; }
+  .ei input { width:24px; height:24px; accent-color: var(--accent); } .ei span { flex:1; } .ei .btn { min-height:40px; padding:0 12px; }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Конструктор панелі</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main>
+  <div class="bar"><button class="btn" id="ed">Налаштувати віджети</button><span class="note" style="margin:0" id="hint"></span></div>
+  <div id="edit" class="edit" hidden></div>
+  <div id="grid"></div>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="osm.js"></script>
+<script src="geo.js"></script>
+<script src="limitlog.js"></script>
+<script src="limitcore.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+var ALL = [['speed', 'Швидкість'], ['limit', 'Ліміт на дорозі'], ['clock', 'Час'], ['hdg', 'Курс'], ['alt', 'Висота'], ['trip', 'Відстань з відкриття'], ['avg', 'Середня швидкість'], ['max', 'Найбільша швидкість'], ['temp', 'Температура'], ['soc', 'Заряд (вручну)']];
+var S = { w: ['speed', 'limit', 'clock', 'temp', 'soc', 'trip'], soc: 70 };
+try { var o = JSON.parse(localStorage.getItem('tt-panel')); if (o && o.w) S = o; } catch (e) {}
+function save() { try { localStorage.setItem('tt-panel', JSON.stringify(S)); } catch (e) {} }
+var st = { dist: 0, last: null, max: 0, t0: Date.now(), mov: 0, temp: null, f: null };
+var COMP = ['Пн', 'ПнС', 'С', 'ПдС', 'Пд', 'ПдЗ', 'З', 'ПнЗ'];
+function p2(n) { return (n < 10 ? '0' : '') + n; }
+var els = {};
+function build() {
+  var g = $('grid'); g.innerHTML = ''; els = {}; g.className = 'n' + Math.min(S.w.length, 6);
+  var n = S.w.length; g.style.gridTemplateRows = n > 3 ? '1fr 1fr' : '1fr';
+  S.w.forEach(function (id) {
+    var def = ALL.filter(function (a) { return a[0] === id; })[0]; if (!def) return;
+    var d = document.createElement('div'); d.className = 'w'; d.innerHTML = '<div class="l"></div><div class="v">–</div><div class="s"></div>'; d.firstChild.textContent = def[1];
+    if (id === 'soc') { var pm = document.createElement('div'); pm.className = 'pm'; ['−5', '+5'].forEach(function (t) { var b = document.createElement('button'); b.className = 'btn'; b.textContent = t; b.onclick = function () { S.soc = Math.max(0, Math.min(100, S.soc + (t === '+5' ? 5 : -5))); save(); update(); }; pm.appendChild(b); }); d.appendChild(pm); }
+    g.appendChild(d); els[id] = d;
+  });
+  update();
+}
+function set(id, v, u, s, cls) { var e = els[id]; if (!e) return; e.querySelector('.v').innerHTML = '<span></span><small></small>'; e.querySelector('.v span').textContent = v; e.querySelector('.v small').textContent = u || ''; e.querySelector('.s').textContent = s || ''; e.classList.toggle('over', !!cls); }
+function update() {
+  var f = st.f, k = f ? f.spd * 3.6 : 0, lc = window.LimitCore ? LimitCore.last() : null, now = new Date();
+  set('speed', f ? TTPref.speed(k) : '–', TTPref.speedUnit());
+  if (els.limit) { var lim = lc && lc.lim; set('limit', lim ? TTPref.speed(lim) : lc && lc.none ? '∞' : '–', lim ? TTPref.speedUnit() : '', lc && lc.road || '', lim && k > lim + 3); }
+  set('clock', p2(now.getHours()) + ':' + p2(now.getMinutes()), '', now.toLocaleDateString('uk', { weekday: 'long', day: 'numeric', month: 'long' }));
+  set('hdg', f && f.hdg != null ? Math.round(f.hdg) + '°' : '–', '', f && f.hdg != null ? COMP[Math.round(f.hdg / 45) % 8] : '');
+  set('alt', f && f.alt != null ? Math.round(f.alt) : '–', 'м');
+  set('trip', TTPref.km(st.dist / 1000).replace(/ .*/, ''), TTPref.km(1).replace(/^\d+ /, ''), 'відколи відкрито сторінку');
+  set('avg', st.mov > 20 ? TTPref.speed(st.dist / st.mov * 3.6) : '–', TTPref.speedUnit(), 'у русі');
+  set('max', TTPref.speed(st.max), TTPref.speedUnit());
+  set('temp', st.temp != null ? TTPref.temp(st.temp) : '–', TTPref.tempUnit(), 'зовні, дані прогнозу');
+  set('soc', S.soc, '%', 'змінюється кнопками, авто цього не передає');
+}
+function weather(f) {
+  fetch('https://api.open-meteo.com/v1/forecast?latitude=' + f.lat.toFixed(3) + '&longitude=' + f.lon.toFixed(3) + '&current=temperature_2m&timezone=auto').then(function (r) { return r.json(); }).then(function (j) { if (j.current) { st.temp = j.current.temperature_2m; update(); } }).catch(function () {});
+}
+var wAt = 0;
+Geo.on(function (f) {
+  $('st').className = 'stat on'; $('stTxt').textContent = 'GPS ±' + Math.round(f.acc || 0) + ' м';
+  if (st.last && f.acc < 50) { var d = Geo.hav(st.last.lat, st.last.lon, f.lat, f.lon); if (d >= 4) { st.dist += d; st.mov += (f.t - st.last.t) / 1000; st.last = f; } } else if (!st.last) st.last = f;
+  st.f = f; var k = f.spd * 3.6; if (k > st.max && k < 400) st.max = k;
+  if (window.LimitCore) LimitCore.feed(f);
+  if (Date.now() - wAt > 900000) { wAt = Date.now(); weather(f); }
+  update();
+});
+setInterval(update, 1000);
+$('ed').onclick = function () {
+  var e = $('edit'); e.hidden = !e.hidden; $('grid').hidden = !e.hidden; this.textContent = e.hidden ? 'Налаштувати віджети' : 'Готово';
+  if (e.hidden) { build(); return; }
+  e.innerHTML = ''; var list = S.w.concat(ALL.map(function (a) { return a[0]; }).filter(function (i) { return S.w.indexOf(i) < 0; }));
+  list.forEach(function (id) {
+    var def = ALL.filter(function (a) { return a[0] === id; })[0], r = document.createElement('div'); r.className = 'ei';
+    var c = document.createElement('input'); c.type = 'checkbox'; c.checked = S.w.indexOf(id) >= 0;
+    c.onchange = function () { if (c.checked) { if (S.w.length >= 6) { c.checked = false; $('hint').textContent = 'Найбільше шість віджетів.'; return; } S.w.push(id); } else S.w = S.w.filter(function (x) { return x !== id; }); save(); };
+    var s = document.createElement('span'); s.textContent = def[1];
+    var up = document.createElement('button'); up.className = 'btn'; up.textContent = '↑'; up.onclick = function () { var i = S.w.indexOf(id); if (i > 0) { S.w.splice(i - 1, 0, S.w.splice(i, 1)[0]); save(); $('ed').onclick(); $('ed').onclick(); } };
+    r.appendChild(c); r.appendChild(s); r.appendChild(up); e.appendChild(r);
+  });
+};
+Geo.start(); build();
+
+CarLink.start('panel');
+</script>
+</body>
+</html>

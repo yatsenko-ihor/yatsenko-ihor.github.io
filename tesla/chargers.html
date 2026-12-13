@@ -44,6 +44,7 @@
 </main>
 
 <script src="trips.js"></script>
+<script src="prestore.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="ice.js"></script>
 <script src="car-link.js"></script>
@@ -90,7 +91,12 @@ function load(f) {
   fetch(ENDPOINTS[ep], { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) })
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(function (j) { items = (j.elements || []).map(parse).filter(Boolean); fetchAt = at; loading = false; failAt = 0; render(); })
-    .catch(function () { loading = false; failAt = Date.now(); ep = (ep + 1) % ENDPOINTS.length; render(); });
+    .catch(function () {
+      loading = false; failAt = Date.now(); ep = (ep + 1) % ENDPOINTS.length;
+      var raw = window.PreStore ? PreStore.near('charge', at.lat, at.lon, RADIUS) : [];
+      if (raw.length) { items = raw.map(function (e) { return parse(e); }).filter(Boolean); fetchAt = at; }
+      render();
+    });
 }
 function note(text) { var m = document.createElement('div'); m.className = 'msg'; m.textContent = text; $('list').innerHTML = ''; $('list').appendChild(m); }
 function render() {

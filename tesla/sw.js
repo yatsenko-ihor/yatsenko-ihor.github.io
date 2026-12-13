@@ -1,9 +1,9 @@
 // Tesla Toolbox: спершу мережа (щоб оновлення приходили одразу), без мережі — кеш.
-var CACHE = 'tesla-toolbox-v16';
+var CACHE = 'tesla-toolbox-v17';
 var SHELL = ['./', 'index.html', 'drive.html', 'link.html', 'gmeter.html', 'phone.html', 'guide.html', 'limit.html', 'zones.html', 'share.html', 'where.html', 'viz.html',
   'common.css', 'trips.js', 'car-link.js', 'geo.js', 'zones.js', 'share.js', 'diag.js', 'ice.js', 'nav.js', 'theme.js', 'look.html', 'rain.html', 'autobahn.html', 'planes.html', 'country.html', 'stops.html', 'eco.html',
   'shell.js', 'data.html', 'status.html', 'profiles.html', 'accel.html', 'weather.html', 'chargers.html', 'radio.html', 'board.html', 'park.html', 'arrive.html', 'ttt.html', 'convoy.html',
-  'osm.js', 'limitlog.js', 'limitcore.js', 'countries.js', 'over.html', 'marks.html', 'recent.html', 'bridges.html', 'around.html', 'ahead.html', 'wind.html', 'sos.html', 'signs.html', 'plates.html',
+  'osm.js', 'limitlog.js', 'limitcore.js', 'countries.js', 'over.html', 'marks.html', 'recent.html', 'bridges.html', 'around.html', 'ahead.html', 'wind.html', 'sos.html', 'signs.html', 'plates.html', 'openhours.js', 'prestore.js', 'routes.html', 'plan.html', 'drivers.html', 'home.html', 'walk.html', 'adventure.html', 'commute.html', 'prefetch.html', 'map.html', 'panel.html',
   'vendor/peerjs.min.js', 'vendor/qrcode.js', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', function (e) {
@@ -12,11 +12,11 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== IMG; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== IMG && k !== TILES; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
-var IMG = 'tesla-toolbox-img-v1', IMG_MAX = 150;
+var IMG = 'tesla-toolbox-img-v1', IMG_MAX = 150, TILES = 'tt-tiles-v1';
 
 // Фото з Вікіпедії: спершу кеш, потім мережа. Зберігаємо лише CORS-відповіді (непрозорі займають забагато квоти).
 function image(req) {

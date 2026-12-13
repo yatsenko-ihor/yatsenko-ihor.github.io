@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Порівняння маршрутів — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  .opt { display:grid; grid-template-columns: 1fr auto; gap:6px 14px; }
+  .opt.best { border-left-color: var(--ok); }
+  .opt .m { display:flex; gap:18px; flex-wrap:wrap; font-size:15px; color:var(--dim); }
+  .opt .m b { display:inline; font-size:22px; color:var(--text); }
+  .tag { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; margin-right:6px; padding:2px 6px; background:var(--btn); }
+  .tag.ok { background: var(--ok); color:#06130f; }
+  #res { margin-top:10px; }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Порівняння маршрутів</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main>
+  <div class="bar"><input type="text" id="q" placeholder="Куди: адреса, місто або 48.13, 11.58" style="flex:1;min-width:200px"><button class="btn main" id="go">Знайти</button></div>
+  <div class="bar" id="plans"></div>
+  <div id="cands"></div>
+  <div id="res"><div class="msg">Введи адресу й натисни «Знайти». Маршрути рахує OSRM, розхід оцінюється за моделлю «Тренера економії».</div></div>
+  <p class="note">Час OSRM не враховує затори. Витрата це оцінка за середньою швидкістю маршруту для рівної дороги, а не вимір.</p>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+var CARS = { m3: { m: 1900, cda: 0.51, bat: 75 }, my: { m: 2050, cda: 0.59, bat: 75 }, ms: { m: 2200, cda: 0.56, bat: 95 }, mx: { m: 2500, cda: 0.67, bat: 95 } };
+var AUX = [0.4, 1.5, 3.5], eco = { car: 'my', bat: 75, aux: 1, wind: 0 };
+try { var o = JSON.parse(localStorage.getItem('tt-eco')); if (o && CARS[o.car]) eco = o; } catch (e) {}
+function whkm(v) { var c = CARS[eco.car], ms = v / 3.6, rel = ms, force = 0.010 * c.m * 9.81 + 0.5 * 1.2 * c.cda * rel * Math.abs(rel); return force / 0.88 / 3.6 + AUX[eco.aux] * 1000 / v; }
+function hm(min) { var h = Math.floor(min / 60), m = Math.round(min % 60); if (m === 60) { h++; m = 0; } return h ? h + ' год ' + m + ' хв' : m + ' хв'; }
+var dest = null;
+function parseLL(s) { var m = /(-?\d{1,2}\.\d+)\s*[,; ]\s*(-?\d{1,3}\.\d+)/.exec(s); return m ? { lat: +m[1], lon: +m[2], title: m[1] + ', ' + m[2] } : null; }
+function msg(t) { var m = document.createElement('div'); m.className = 'msg'; m.textContent = t; $('res').innerHTML = ''; $('res').appendChild(m); }
+function search() {
+  var q = $('q').value.trim(); if (!q) return;
+  var ll = parseLL(q); if (ll) { pick(ll); return; }
+  $('cands').innerHTML = ''; msg('Шукаю адресу…');
+  fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=uk&q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.length) { msg('Адресу не знайдено. Спробуй інакше або введи координати.'); return; }
+    if (j.length === 1) { pick({ lat: +j[0].lat, lon: +j[0].lon, title: j[0].display_name.split(',').slice(0, 2).join(',') }); return; }
+    msg('Обери, куди саме:'); var c = $('cands'); c.innerHTML = '';
+    j.forEach(function (x) { var b = document.createElement('div'); b.className = 'row'; b.innerHTML = '<div class="txt"><b></b></div>'; b.querySelector('b').textContent = x.display_name;
+      var bt = document.createElement('button'); bt.className = 'btn main'; bt.textContent = 'Сюди'; bt.onclick = function () { c.innerHTML = ''; pick({ lat: +x.lat, lon: +x.lon, title: x.display_name.split(',').slice(0, 2).join(',') }); }; b.appendChild(bt); c.appendChild(b); });
+  }).catch(function () { msg('Пошук адрес недоступний. Введи координати у вигляді 48.13, 11.58.'); });
+}
+function pick(d) {
+  dest = d; var f = Geo.last(); if (!f) { msg('Чекаю на GPS, щоб знати, звідки їхати.'); return; }
+  msg('Рахую маршрути до: ' + d.title);
+  fetch('https://router.project-osrm.org/route/v1/driving/' + f.lon.toFixed(5) + ',' + f.lat.toFixed(5) + ';' + d.lon.toFixed(5) + ',' + d.lat.toFixed(5) + '?alternatives=true&overview=false&steps=false')
+    .then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.routes || !j.routes.length) { msg('Маршрут не знайдено.'); return; }
+      var rs = j.routes.slice(0, 3).map(function (r) { var km = r.distance / 1000, v = km / (r.duration / 3600), w = whkm(v); return { km: km, min: r.duration / 60, v: v, kwh: w * km / 1000, w: w }; });
+      var tMin = Math.min.apply(null, rs.map(function (r) { return r.min; })), eMin = Math.min.apply(null, rs.map(function (r) { return r.kwh; }));
+      var box = $('res'); box.innerHTML = '<p class="note" style="margin:0 0 8px">До: ' + '</p>'; box.firstChild.textContent = 'До: ' + d.title;
+      rs.forEach(function (r, i) {
+        var row = document.createElement('div'); row.className = 'row opt' + (r.min === tMin ? ' best' : '');
+        var tags = (r.min === tMin ? '<span class="tag ok">найшвидший</span>' : '') + (r.kwh === eMin ? '<span class="tag ok">найекономніший</span>' : '');
+        row.innerHTML = '<div><div style="margin-bottom:4px">' + tags + '<b style="display:inline">Варіант ' + (i + 1) + '</b></div><div class="m"><span><b>' + hm(r.min) + '</b></span><span><b>' + Geo.fmtDist(r.km * 1000) + '</b></span><span><b>' + r.kwh.toFixed(1) + '</b> кВт·год (' + Math.round(r.kwh / eco.bat * 100) + '% батареї)</span><span>середня ' + Math.round(r.v) + ' км/год</span></div></div>';
+        box.appendChild(row);
+      });
+      var go = document.createElement('button'); go.className = 'btn main'; go.textContent = NavSend.label() + ' (кінцева точка)'; go.onclick = function () { NavSend.go(d); }; box.appendChild(go);
+    }).catch(function () { msg('Сервіс маршрутів недоступний (OSRM). Спробуй пізніше.'); });
+}
+$('go').onclick = search; $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') search(); });
+try { (JSON.parse(localStorage.getItem('tt-plan')) || []).filter(function (p) { return !p.done; }).slice(0, 5).forEach(function (p) { var b = document.createElement('button'); b.className = 'btn'; b.textContent = p.q.slice(0, 28); b.onclick = function () { $('q').value = p.q; search(); }; $('plans').appendChild(b); }); } catch (e) {}
+Geo.on(function (f) { $('st').className = 'stat on'; $('stTxt').textContent = 'GPS ±' + Math.round(f.acc || 0) + ' м'; });
+Geo.start();
+
+CarLink.start('routes');
+</script>
+</body>
+</html>

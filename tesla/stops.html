@@ -36,12 +36,15 @@
   <div class="cats" id="cats"></div>
   <div class="bar">
     <button class="btn sel" id="ahead">Лише попереду</button>
+    <button class="btn" id="opn">Відкрито зараз</button>
     <div id="src">Дані © учасники OpenStreetMap. Години роботи можуть бути неточними.</div>
   </div>
   <div id="list"><div class="msg">Чекаю на GPS…</div></div>
 </main>
 
 <script src="trips.js"></script>
+<script src="openhours.js"></script>
+<script src="prestore.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="ice.js"></script>
 <script src="car-link.js"></script>
@@ -58,10 +61,13 @@ var CATS = [
   { id: 'wc', label: 'Туалети', q: '[amenity=toilets]', r: 8000, name: 'Туалет' },
   { id: 'play', label: 'Майданчики', q: '[leisure=playground]', r: 6000, name: 'Дитячий майданчик' },
   { id: 'food', label: 'Поїсти', q: '[amenity~"^(cafe|restaurant|fast_food)$"]', r: 5000, name: 'Заклад' },
-  { id: 'shop', label: 'Магазини', q: '[shop~"^(supermarket|convenience|bakery)$"]', r: 6000, name: 'Магазин' }
+  { id: 'shop', label: 'Магазини', q: '[shop~"^(supermarket|convenience|bakery)$"]', r: 6000, name: 'Магазин' },
+  { id: 'view', label: 'Краєвиди', q: '[tourism=viewpoint]', r: 15000, name: 'Краєвид' },
+  { id: 'park', label: 'Паркінги', q: '[amenity=parking][access!=private][access!=customers]', r: 3000, name: 'Паркінг' },
+  { id: 'wifi', label: 'Вільний Wi-Fi', q: '[internet_access=wlan]["internet_access:fee"!="yes"]', r: 4000, name: 'Wi-Fi' }
 ];
 var KIND = { cafe: 'кафе', restaurant: 'ресторан', fast_food: 'фастфуд', supermarket: 'супермаркет', convenience: 'магазин біля дому', bakery: 'пекарня', services: 'з сервісом', rest_area: 'без сервісу' };
-var cat = CATS[0], ahead = true, store = {}, loading = false, failAt = 0, ep = 0;
+var cat = CATS[0], ahead = true, onlyOpen = false, store = {}, loading = false, failAt = 0, ep = 0;
 try { var saved = localStorage.getItem('tt-stops-cat'); CATS.forEach(function (c) { if (c.id === saved) cat = c; }); } catch (e) {}
 
 function parse(el) {
@@ -74,8 +80,11 @@ function parse(el) {
   if (t.changing_table === 'yes') sub.push('пеленальний столик');
   if (t.wheelchair === 'yes') sub.push('доступно на візку');
   if (t.toilets === 'yes') sub.push('є туалет');
+  if (t.capacity && t.amenity === 'parking') sub.push('місць: ' + t.capacity);
+  if (t['capacity:charging']) sub.push('зарядок: ' + t['capacity:charging']);
+  if (t.internet_access === 'wlan') sub.push('Wi-Fi' + (t['internet_access:fee'] === 'no' ? ' безкоштовно' : ''));
   if (t.opening_hours) sub.push(t.opening_hours === '24/7' ? 'цілодобово' : String(t.opening_hours).slice(0, 40));
-  return { title: t.name || t.brand || t.operator || cat.name, lat: lat, lon: lon, sub: sub.join(' · ') };
+  return { title: t.name || t.brand || t.operator || cat.name, lat: lat, lon: lon, sub: sub.join(' · '), oh: t.opening_hours || null };
 }
 function load(f) {
   loading = true;
@@ -84,7 +93,12 @@ function load(f) {
   fetch(ENDPOINTS[ep], { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) })
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(function (j) { var keep = cat; cat = c; var items = (j.elements || []).map(parse).filter(Boolean); cat = keep; store[c.id] = { items: items, at: at }; loading = false; failAt = 0; render(); })
-    .catch(function () { loading = false; failAt = Date.now(); ep = (ep + 1) % ENDPOINTS.length; render(); });
+    .catch(function () {
+      loading = false; failAt = Date.now(); ep = (ep + 1) % ENDPOINTS.length;
+      var raw = window.PreStore ? PreStore.near(c.id === 'view' || c.id === 'park' || c.id === 'wifi' ? '-' : c.id, at.lat, at.lon, c.r) : [];
+      if (raw.length) { var keep = cat; cat = c; var items = raw.map(function (e) { return parse(e); }).filter(Boolean); cat = keep; store[c.id] = { items: items, at: at, offline: true }; }
+      render();
+    });
 }
 function note(text) { var m = document.createElement('div'); m.className = 'msg'; m.textContent = text; $('list').innerHTML = ''; $('list').appendChild(m); }
 function render() {
@@ -94,9 +108,10 @@ function render() {
   if (!s) { note(failAt ? 'Не вдалося отримати дані карти. Пробую ще раз…' : 'Шукаю поруч…'); return; }
   var moving = f.hdg != null && f.spd > 1.5, list = s.items.slice();
   list.forEach(function (i) { i.d = Geo.hav(f.lat, f.lon, i.lat, i.lon); i.b = Geo.bearing(f.lat, f.lon, i.lat, i.lon); });
+  if (onlyOpen) list = list.filter(function (i) { return OpenNow.check(i.oh) === true; });
   if (ahead && moving) list = list.filter(function (i) { return Math.abs(((i.b - f.hdg) % 360 + 540) % 360 - 180) <= 70; });
   list.sort(function (a, b) { return a.d - b.d; });
-  if (!list.length) { note('У радіусі ' + Geo.fmtDist(cat.r) + (ahead && moving ? ' попереду' : '') + ' на карті нічого немає.'); return; }
+  if (!list.length) { note('У радіусі ' + Geo.fmtDist(cat.r) + (ahead && moving ? ' попереду' : '') + (onlyOpen ? ' з відомим «відкрито зараз»' : '') + ' на карті нічого немає.'); return; }
   var box = $('list'), label = NavSend.label();
   box.innerHTML = '';
   list.slice(0, 30).forEach(function (i) {
@@ -118,7 +133,7 @@ function tick() {
   if (!f) return;
   var s = store[cat.id];
   $('st').className = 'stat ' + (s ? 'on' : (failAt ? 'err' : 'connecting'));
-  $('stTxt').textContent = s ? 'Знайдено: ' + s.items.length : (failAt ? 'Немає даних карти' : 'Завантажую…');
+  $('stTxt').textContent = s ? (s.offline ? 'З пам\'яті: ' : 'Знайдено: ') + s.items.length : (failAt ? 'Немає даних карти' : 'Завантажую…');
   // новий запит, коли проїхали третину радіуса категорії
   if (!loading && Date.now() - failAt > 15000 && (!s || Geo.hav(s.at.lat, s.at.lon, f.lat, f.lon) > cat.r / 3)) load(f);
   if (!document.getElementById('navPop')) render();
@@ -134,6 +149,7 @@ CATS.forEach(function (c) {
   $('cats').appendChild(b);
 });
 $('ahead').onclick = function () { ahead = !ahead; this.classList.toggle('sel', ahead); render(); };
+$('opn').onclick = function () { onlyOpen = !onlyOpen; this.classList.toggle('sel', onlyOpen); render(); };
 Geo.onError(function (msg) { if (!Geo.last()) note(msg); });
 var first = true; Geo.on(function () { if (first) { first = false; tick(); } });
 Geo.start();

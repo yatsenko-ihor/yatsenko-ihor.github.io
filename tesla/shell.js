@@ -2,7 +2,7 @@
 // переклад (uk/de/en) і віддалені команди з телефона. Вантажиться з theme.js.
 (function () {
   'use strict';
-  window.TT_VERSION='2026.12.13-5';
+  window.TT_VERSION='2026.12.13-6';
   var A = window.TTApps = [
     ['drive.html', 'Панель'], ['limit.html', 'Ліміт швидкості'], ['accel.html', 'Заміри розгону'], ['gmeter.html', 'G-метр'],
     ['guide.html', 'Гід по дорозі'], ['weather.html', 'Погода по дорозі'], ['rain.html', 'Радар дощу'], ['chargers.html', 'Зарядки поруч'],
@@ -152,6 +152,33 @@
     });
   }
 
-  function boot() { dock(); startI18n(); remote(); }
+  /* ---------- дані з телефона: план поїздки, пісні ---------- */
+  function say(text) {
+    var d = document.createElement('div'); d.textContent = text;
+    d.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--accent);color:var(--on-accent);font:600 17px system-ui,sans-serif;padding:14px 22px;border-radius:12px;z-index:99;box-shadow:0 6px 24px rgba(0,0,0,.5)';
+    document.body.appendChild(d); setTimeout(function () { d.remove(); }, 5000);
+  }
+  function incoming() {
+    if (!window.CarLink) return;
+    CarLink.on('msg', function (m) {
+      if (!m) return;
+      if (m.t === 'plan' && Array.isArray(m.list)) {
+        var cur = ls('tt-plan') || [], add = m.list.slice(0, 30).map(function (q) { return String(q).trim().slice(0, 200); }).filter(Boolean);
+        add.forEach(function (q, i) { cur.push({ id: Date.now() + i, q: q, done: false }); });
+        try { localStorage.setItem('tt-plan', JSON.stringify(cur.slice(-60))); } catch (e) {}
+        CarLink.send({ t: 'plan-ok', n: add.length }); say('Плани з телефона: ' + add.length);
+        window.dispatchEvent(new CustomEvent('tt-plan'));
+      } else if (m.t === 'song' && typeof m.title === 'string' && typeof m.text === 'string' && m.text.length < 60000) {
+        var all = ls('tt-songs') || [], id = Date.now();
+        all = all.filter(function (x) { return x.title !== m.title.slice(0, 80); });
+        all.unshift({ id: id, title: m.title.trim().slice(0, 80) || 'Без назви', text: m.text, key: 0 });
+        try { localStorage.setItem('tt-songs', JSON.stringify(all.slice(0, 200))); } catch (e) {}
+        CarLink.send({ t: 'song-ok', title: m.title.slice(0, 80) }); say('Нова пісня: ' + m.title.slice(0, 40));
+        window.dispatchEvent(new CustomEvent('tt-songs'));
+      }
+    });
+  }
+
+  function boot() { dock(); startI18n(); remote(); incoming(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

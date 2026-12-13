@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>План поїздки — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  .row.done { border-left-color: var(--ok); } .row.done b { text-decoration: line-through; color: var(--dim); }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>План поїздки</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main>
+  <div class="bar"><input type="text" id="add" placeholder="Додати адресу або місце" style="flex:1;min-width:200px"><button class="btn main" id="addB">Додати</button></div>
+  <div id="list"></div>
+  <p class="note">Телефон надсилає адреси в розділі «План поїздки» на сторінці «Телефон». Одним дотиком відкриваєш пункт: назву шукаю на карті й передаю в навігацію.</p>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+function get() { try { return JSON.parse(localStorage.getItem('tt-plan')) || []; } catch (e) { return []; } }
+function put(l) { try { localStorage.setItem('tt-plan', JSON.stringify(l)); } catch (e) {} paint(); }
+function parseLL(s) { var m = /(-?\d{1,2}\.\d+)\s*[,; ]\s*(-?\d{1,3}\.\d+)/.exec(s); return m ? { lat: +m[1], lon: +m[2], title: s.slice(0, 60) } : null; }
+function open(p, b) {
+  var ll = parseLL(p.q); if (ll) { NavSend.go(ll); return; }
+  b.textContent = 'Шукаю…';
+  fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=uk&q=' + encodeURIComponent(p.q)).then(function (r) { return r.json(); }).then(function (j) {
+    b.textContent = NavSend.label();
+    if (!j.length) { b.textContent = 'Не знайдено'; return; }
+    NavSend.go({ title: p.q, lat: +j[0].lat, lon: +j[0].lon });
+  }).catch(function () { b.textContent = 'Немає мережі'; });
+}
+function paint() {
+  var l = get(), box = $('list'); box.innerHTML = '';
+  if (!l.length) { box.innerHTML = '<div class="msg">Порожньо. Додай тут або надішли з телефона.</div>'; return; }
+  l.forEach(function (p, i) {
+    var r = document.createElement('div'); r.className = 'row' + (p.done ? ' done' : '');
+    r.innerHTML = '<div class="txt"><b></b></div>'; r.querySelector('b').textContent = p.q;
+    var a = document.createElement('button'); a.className = 'btn main'; a.textContent = NavSend.label(); a.onclick = function () { open(p, a); };
+    var d = document.createElement('button'); d.className = 'btn'; d.textContent = p.done ? '↺' : '✓'; d.onclick = function () { l[i].done = !l[i].done; put(l); };
+    var x = document.createElement('button'); x.className = 'btn'; x.textContent = '✕'; x.onclick = function () { l.splice(i, 1); put(l); };
+    r.appendChild(a); r.appendChild(d); r.appendChild(x); box.appendChild(r);
+  });
+}
+$('addB').onclick = function () { var v = $('add').value.trim(); if (!v) return; var l = get(); l.push({ id: Date.now(), q: v.slice(0, 200), done: false }); $('add').value = ''; put(l); };
+$('add').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('addB').onclick(); });
+window.addEventListener('tt-plan', paint);
+$('st').className = 'stat on'; $('stTxt').textContent = 'Записів: ' + get().length;
+paint();
+
+CarLink.start('plan');
+</script>
+</body>
+</html>
