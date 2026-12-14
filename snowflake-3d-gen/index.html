@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="uk">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Snowflake Lab</title>
+  <script type="module" crossorigin src="./assets/index-DKLpZ23c.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CGOnBLo6.css">
+</head>
+
+<body data-theme="winter">
+    <canvas id="snow" aria-hidden="true"></canvas>
+    <canvas id="c"></canvas>
+    <div class="garland" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+
+    <header class="topbar">
+        <h1>Snowflake Lab<small data-i18n="subtitle"></small></h1>
+        <div class="actions">
+            <button id="render-scad" class="primary" data-i18n="render"></button>
+            <button id="export-stl" data-i18n="exportStl"></button>
+            <button id="download-scad" data-i18n="exportScad"></button>
+            <button id="close-scad-top" hidden data-i18n="editor"></button>
+        </div>
+        <div class="switches">
+            <div id="theme-switch" class="segmented" role="group" data-i18n-label="theme"></div>
+            <div id="lang-switch" class="segmented" role="group" data-i18n-label="language"></div>
+        </div>
+    </header>
+
+    <div id="scad-panel" style="display:none">
+        <div class="scad-layout">
+            <section class="scad-preview">
+                <div class="scad-toolbar">
+                    <div class="segmented">
+                        <button id="tab-2d" aria-pressed="true" data-i18n="preview2d"></button>
+                        <button id="tab-3d" aria-pressed="false" data-i18n="preview3d"></button>
+                    </div>
+                    <div class="actions">
+                        <button id="panel-export-stl" data-i18n="exportStl"></button>
+                        <button id="panel-download-scad" data-i18n="exportScad"></button>
+                        <button id="panel-snowflake-design" class="primary" data-i18n="editor"></button>
+                    </div>
+                </div>
+                <div id="scad-visual">
+                    <!-- SVG preview will be injected here -->
+                </div>
+                <div id="scad-3d" style="display:none">
+                    <canvas id="scad-3d-canvas"></canvas>
+                </div>
+            </section>
+            <section class="scad-source">
+                <div class="scad-toolbar">
+                    <strong data-i18n="code"></strong>
+                    <button id="copy-scad" data-i18n="copy"></button>
+                </div>
+                <textarea id="scad-code" spellcheck="false"></textarea>
+            </section>
+        </div>
+    </div>
+</body>
+
+</html>
