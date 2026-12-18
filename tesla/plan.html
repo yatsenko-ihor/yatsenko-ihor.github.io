@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Планувальник поїздки — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: grid; grid-template-columns: 340px 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  .col { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; padding-bottom: 14px; }
+  .cap { margin-top: 4px; }
+  .opt { width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin-bottom: 8px; min-height: 56px; cursor: pointer; display: block; }
+  .opt b { display: block; font-size: 17px; }
+  .opt small { color: var(--dim); font-size: 14px; }
+  .opt.sel { border-color: var(--accent); background: var(--card); color: var(--text); }
+  .step { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px; margin-bottom: 8px; }
+  .step small { color: var(--dim); font-size: 14px; display: block; }
+  .step .r { display: flex; align-items: center; gap: 8px; }
+  .step .v { flex: 1; font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .step .btn { min-width: 52px; min-height: 48px; padding: 0; font-size: 26px; }
+  .seg { margin: 12px 0; }
+  .seg .btn { min-height: 48px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+  .tile b { font-size: 24px; white-space: nowrap; }
+  #chart { display: block; width: 100%; height: auto; background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; min-height: 64px; }
+  .row .pc { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; width: 72px; flex: none; text-align: right; }
+  .row .txt { flex: 1; min-width: 0; }
+  .row b { display: block; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row small { color: var(--dim); font-size: 14px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .kw, .alt .kw { font-size: 13px; font-weight: 700; color: var(--on-accent); background: var(--accent); border-radius: 8px; padding: 3px 8px; flex: none; }
+  .row .btn { min-height: 44px; padding: 0 12px; font-size: 14px; flex: none; }
+  .leg { color: var(--dim); font-size: 14px; padding: 6px 12px 6px 94px; }
+  .err { background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--rec); border-radius: 0; padding: 12px 14px; margin-bottom: 10px; line-height: 1.45; font-size: 16px; }
+  #reset { margin-top: 10px; width: 100%; }
+  .alt { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--btn); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; min-height: 56px; cursor: pointer; }
+  .alt.cur { border-color: var(--accent); }
+  .alt[disabled] { opacity: .45; cursor: default; }
+  .alt .t { flex: 1; min-width: 0; }
+  .alt .t b { display: block; font-size: 16px; }
+  .alt .t small { color: var(--dim); font-size: 13px; }
+  .alt .d { font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
+  @media (max-width: 760px) {
+    body { overflow: auto; }
+    main { display: block; height: auto; }
+    .col { overflow: visible; }
+    .tiles { grid-template-columns: repeat(2, 1fr); }
+    .row { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Планувальник</h1>
+  <span class="stat wait"><i></i><span>Демо-дані</span></span>
+</nav>
+<main>
+  <div class="col" id="left"><div class="msg">Завантажую…</div></div>
+  <div class="col" id="right"></div>
+</main>
+
+<script src="trips.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="plan-core.js"></script>
+<script src="plan-data.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var KEY = 'tt-plan', SVGNS = 'http://www.w3.org/2000/svg';
+var D = Plan.DEFAULTS;
+var STEPS = [
+  { k: 'startSoc', label: 'Заряд зараз', min: 10, max: 100 },
+  { k: 'minCharger', label: 'На зарядці не менше', min: 5, max: 50 },
+  { k: 'minDest', label: 'У кінці не менше', min: 5, max: 60 },
+  { k: 'maxCharge', label: 'Заряджати не вище', min: 60, max: 100 }
+];
+var st = { tripId: null, startSoc: D.startSoc, minCharger: D.minCharger, minDest: D.minDest, maxCharge: D.maxCharge, onlyTesla: false, pins: [] };
+var trips = [], car = null, chargers = [], loadTok = 0, pop = null, plan = null, valEls = {}, tripEls = {}, segEls = {};
+
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function fmtMin(m) { m = Math.round(m); return m < 60 ? m + ' хв' : Math.floor(m / 60) + ' год ' + pad2(m % 60) + ' хв'; }
+function num(x, d) { return x.toFixed(d || 0).replace('.', ','); }
+function pc(x) { return Math.round(x) + '%'; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+function load() {
+  var s = null;
+  try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!s || typeof s !== 'object') return;
+  STEPS.forEach(function (p) { if (typeof s[p.k] === 'number') st[p.k] = clamp(Math.round(s[p.k] / 5) * 5, p.min, p.max); });
+  if (typeof s.tripId === 'string') st.tripId = s.tripId;
+  st.onlyTesla = s.onlyTesla === true;
+  if (Array.isArray(s.pins)) st.pins = s.pins.filter(function (x) { return typeof x === 'string'; });
+}
+function trip() { for (var i = 0; i < trips.length; i++) if (trips[i].id === st.tripId) return trips[i]; return null; }
+function opts() {
+  return { startSoc: st.startSoc, minCharger: st.minCharger, minDest: st.minDest, maxCharge: st.maxCharge, kwh: car.kwh, whkm: car.whkm,
+    overheadMin: D.overheadMin, pins: st.pins, onlyTesla: st.onlyTesla };
+}
+
+// ---- ліва колонка ----
+function buildLeft() {
+  var L = $('left'); L.innerHTML = '';
+  L.appendChild(el('div', 'cap', 'Маршрут'));
+  trips.forEach(function (t) {
+    var b = el('button', 'opt'); b.appendChild(el('b', '', t.from.name + ' → ' + t.to.name));
+    b.appendChild(el('small', '', t.distKm + ' км · ' + fmtMin(t.durMin)));
+    b.onclick = function () { if (st.tripId !== t.id) { st.tripId = t.id; st.pins = []; save(); fetchChargers(); } };
+    tripEls[t.id] = b; L.appendChild(b);
+  });
+  L.appendChild(el('div', 'cap', 'Заряд'));
+  STEPS.forEach(function (p) {
+    var box = el('div', 'step'), r = el('div', 'r'), v = el('span', 'v');
+    box.appendChild(el('small', '', p.label));
+    var m = el('button', 'btn', '−'), a = el('button', 'btn', '+');
+    m.setAttribute('aria-label', 'Менше'); a.setAttribute('aria-label', 'Більше');
+    m.onclick = function () { stepBy(p, -5); }; a.onclick = function () { stepBy(p, 5); };
+    r.appendChild(v); r.appendChild(m); r.appendChild(a); box.appendChild(r); L.appendChild(box); valEls[p.k] = v;
+  });
+  var seg = el('div', 'seg');
+  [['all', 'Усі швидкі'], ['tesla', 'Лише Tesla']].forEach(function (f) {
+    var b = el('button', 'btn', f[1]);
+    b.onclick = function () { st.onlyTesla = f[0] === 'tesla'; save(); refresh(); };
+    segEls[f[0]] = b; seg.appendChild(b);
+  });
+  L.appendChild(seg);
+  L.appendChild(el('div', 'note', 'Заряд авто поки вводиш сам. Маршрут і зарядки — демо-дані.'));
+  refresh();
+}
+function stepBy(p, d) { st[p.k] = clamp(st[p.k] + d, p.min, p.max); save(); refresh(); }
+function refresh() {
+  Object.keys(tripEls).forEach(function (id) { tripEls[id].classList.toggle('sel', id === st.tripId); });
+  STEPS.forEach(function (p) { valEls[p.k].textContent = st[p.k] + '%'; });
+  segEls.all.classList.toggle('sel', !st.onlyTesla); segEls.tesla.classList.toggle('sel', st.onlyTesla);
+  render();
+}
+
+// ---- права колонка ----
+function svg(tag, attrs, css) {
+  var e = document.createElementNS(SVGNS, tag), k;
+  for (k in attrs) e.setAttribute(k, attrs[k]);
+  if (css) for (k in css) e.style[k] = css[k];
+  return e;
+}
+function chart(t, r) {
+  var W = 600, H = 120, X0 = 34, X1 = 590, Y0 = 8, Y1 = 98;
+  var g = svg('svg', { id: 'chart', viewBox: '0 0 ' + W + ' ' + H });
+  var x = function (km) { return X0 + km / t.distKm * (X1 - X0); }, y = function (s) { return Y0 + (1 - s / 100) * (Y1 - Y0); };
+  g.appendChild(svg('line', { x1: X0, x2: X1, y1: Y1, y2: Y1 }, { stroke: 'var(--line)', strokeWidth: 1 }));
+  g.appendChild(svg('line', { x1: X0, x2: X1, y1: y(st.minCharger), y2: y(st.minCharger) }, { stroke: 'var(--warn)', strokeWidth: 1, strokeDasharray: '5 4' }));
+  var lb = svg('text', { x: X1, y: y(st.minCharger) - 4, 'text-anchor': 'end' }, { fill: 'var(--warn)', fontSize: '11px' });
+  lb.textContent = 'мінімум ' + st.minCharger + '%'; g.appendChild(lb);
+  [0, 50, 100].forEach(function (s) { var tx = svg('text', { x: X0 - 5, y: y(s) + 4, 'text-anchor': 'end' }, { fill: 'var(--dim)', fontSize: '11px' }); tx.textContent = s; g.appendChild(tx); });
+  var pts = r.points.map(function (p) { return x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1); }).join(' ');
+  g.appendChild(svg('polyline', { points: pts }, { fill: 'none', stroke: 'var(--accent)', strokeWidth: 2.5, strokeLinejoin: 'round' }));
+  var chosen = {}; r.stops.forEach(function (s) { chosen[s.charger.id] = true; });
+  chargers.forEach(function (c) { if (!chosen[c.id]) g.appendChild(svg('circle', { cx: x(c.km), cy: Y1, r: 3 }, { fill: 'var(--faint)' })); });
+  r.stops.forEach(function (s) { g.appendChild(svg('circle', { cx: x(s.charger.km), cy: Y1, r: 6 }, { fill: 'var(--accent)' })); });
+  var e0 = svg('text', { x: X0, y: H - 6 }, { fill: 'var(--dim)', fontSize: '11px' }); e0.textContent = t.from.name; g.appendChild(e0);
+  var e1 = svg('text', { x: X1, y: H - 6, 'text-anchor': 'end' }, { fill: 'var(--dim)', fontSize: '11px' }); e1.textContent = t.to.name; g.appendChild(e1);
+  return g;
+}
+function tile(label, val) { var t = el('div', 'tile'); t.appendChild(el('b', '', val)); t.appendChild(el('span', '', label)); return t; }
+function stopRow(t, s, i) {
+  var r = el('div', 'row'), tx = el('div', 'txt'), label = NavSend.label(), c = s.charger;
+  r.appendChild(el('span', 'pc', pc(s.arrive)));
+  tx.appendChild(el('b', '', c.title));
+  tx.appendChild(el('small', '', 'зарядити до ' + pc(s.chargeTo) + ' · ' + fmtMin(s.chargeMin) + (s.pinned ? ' · закріплено' : '')));
+  r.appendChild(tx); r.appendChild(el('span', 'kw', c.kw + ' кВт'));
+  var ch = el('button', 'btn', 'Змінити'); ch.onclick = function () { openAlt(i); }; r.appendChild(ch);
+  var go = el('button', 'btn', label); go.onclick = function () { NavSend.go({ title: c.title, lat: c.lat, lon: c.lon }); }; r.appendChild(go);
+  return r;
+}
+function endRow(name, lab, soc) {
+  var r = el('div', 'row'), tx = el('div', 'txt');
+  r.appendChild(el('span', 'pc', soc == null ? '' : pc(soc)));
+  tx.appendChild(el('b', '', name)); tx.appendChild(el('small', '', lab)); r.appendChild(tx);
+  return r;
+}
+function leg(km, min) { return el('div', 'leg', '↓ ' + Math.round(km) + ' км · ' + fmtMin(min)); }
+function render() {
+  var R = $('right'), t = trip();
+  R.innerHTML = '';
+  if (!t) return;
+  if (!chargers.length) { R.appendChild(el('div', 'msg', 'Завантажую…')); return; }
+  var r = Plan.solve(t, chargers, opts()); plan = r;
+  var tl = el('div', 'tiles');
+  tl.appendChild(tile('У дорозі', r.ok ? fmtMin(r.totalMin) : '—'));
+  tl.appendChild(tile('На зарядках', r.ok ? fmtMin(r.chargeMinTotal) : '—'));
+  tl.appendChild(tile('Зупинок', r.ok ? String(r.stops.length) : '—'));
+  tl.appendChild(tile('Приїзд', r.ok ? pc(r.dest.arrive) : '—'));
+  R.appendChild(tl);
+  R.appendChild(chart(t, r));
+  if (!r.ok) {
+    R.appendChild(el('div', 'err', 'Із таким запасом не доїхати: ' + (r.reachKm ? 'після ' + Math.round(r.reachKm) + ' км' : 'від старту') + ' немає зарядки, куди доїдеш із ≥ ' + st.minCharger +
+      '%. Зменш мінімум або підніми стелю заряду.'));
+  }
+  R.appendChild(endRow(t.from.name, 'Старт', st.startSoc));
+  r.stops.forEach(function (s, i) { R.appendChild(leg(s.legKm, s.legMin)); R.appendChild(stopRow(t, s, i)); });
+  if (r.ok) { R.appendChild(leg(r.dest.legKm, r.dest.legMin)); R.appendChild(endRow(t.to.name, 'Фініш', r.dest.arrive)); }
+  if (st.pins.length) {
+    var rs = el('button', 'btn', 'Скинути закріплені'); rs.id = 'reset';
+    rs.onclick = function () { st.pins = []; save(); render(); }; R.appendChild(rs);
+  }
+}
+
+// ---- заміна зупинки ----
+function closePop() { if (pop) { pop.remove(); pop = null; } }
+function openAlt(i) {
+  var t = trip(), o = opts(), cur = plan.stops[i], alts = Plan.alternatives(t, chargers, o, plan, i);
+  closePop();
+  pop = el('div'); pop.style.cssText = 'position:fixed;inset:0;z-index:50;background:rgba(8,9,12,.8);display:flex;align-items:center;justify-content:center;padding:20px';
+  var card = el('div', 'card'); card.style.cssText = 'width:100%;max-width:560px;max-height:100%;display:flex;flex-direction:column;padding:18px';
+  var h = el('h3', '', 'Зарядка замість «' + cur.charger.title + '»'); h.style.cssText = 'font-size:20px;margin:0 0 12px;line-height:1.25';
+  card.appendChild(h);
+  var box = el('div'); box.style.cssText = 'overflow-y:auto;flex:1;min-height:0;-webkit-overflow-scrolling:touch';
+  alts.forEach(function (a) {
+    var b = el('button', 'alt' + (a.current ? ' cur' : '')), tx = el('div', 't');
+    tx.appendChild(el('b', '', a.charger.title));
+    tx.appendChild(el('small', '', a.ok ? 'приїзд ' + pc(a.arrive) + (a.current ? ' · зараз' : '') : 'не вистачить заряду'));
+    b.appendChild(tx); b.appendChild(el('span', 'kw', a.charger.kw + ' кВт'));
+    if (a.ok) {
+      var d = Math.round(a.deltaMin);
+      b.appendChild(el('span', 'd', d > 0 ? '+' + d + ' хв' : d < 0 ? '−' + (-d) + ' хв' : 'так само'));
+      b.onclick = function () {
+        st.pins = st.pins.filter(function (id) { return id !== cur.charger.id && id !== a.charger.id; }).concat([a.charger.id]);
+        save(); closePop(); render();
+      };
+    } else b.disabled = true;
+    box.appendChild(b);
+  });
+  card.appendChild(box);
+  var col = el('div'); col.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-top:10px';
+  if (cur.pinned) {
+    var un = el('button', 'btn', 'Повернути автовибір');
+    un.onclick = function () { st.pins = st.pins.filter(function (id) { return id !== cur.charger.id; }); save(); closePop(); render(); };
+    col.appendChild(un);
+  }
+  var x = el('button', 'btn', 'Закрити'); x.onclick = closePop; col.appendChild(x);
+  card.appendChild(col); pop.appendChild(card);
+  pop.onclick = function (e) { if (e.target === pop) closePop(); };
+  document.body.appendChild(pop);
+}
+
+// ---- дані ----
+function fetchChargers() {
+  var tok = ++loadTok, t = trip();
+  chargers = []; refresh();
+  if (!t) return;
+  PlanData.chargers(t.id).then(function (list) {
+    if (tok !== loadTok) return;
+    chargers = list;
+    var ids = {}; list.forEach(function (c) { ids[c.id] = true; });
+    st.pins = st.pins.filter(function (id) { return ids[id]; }); save();
+    refresh();
+  });
+}
+load();
+Promise.all([PlanData.trips(), PlanData.car()]).then(function (res) {
+  trips = res[0]; car = res[1];
+  if (car.soc != null) st.startSoc = clamp(Math.round(car.soc / 5) * 5, 10, 100);
+  if (!trip()) { st.tripId = trips[0].id; st.pins = []; }
+  buildLeft(); fetchChargers();
+});
+CarLink.start('plan');
+</script>
+</body>
+</html>
