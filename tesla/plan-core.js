@@ -98,15 +98,24 @@ var Plan = (function () {
     return { ok: false, reachKm: best === 0 ? 0 : nodes[best].km, stops: p.stops, points: p.points, totalMin: p.totalMin, driveMin: p.driveMin, chargeMinTotal: p.chargeMinTotal, dest: null };
   }
 
+  // id-шки limit зарядок, найближчих за км до точки km (для обмеження кількості розрахунків)
+  function nearIds(list, km, limit) {
+    var ids = {};
+    list.slice().sort(function (a, b) { return Math.abs(a.km - km) - Math.abs(b.km - km); }).slice(0, limit).forEach(function (c) { ids[c.id] = true; });
+    return ids;
+  }
+
   // Заміни для зупинки stopIndex: усі зарядки між попереднім і наступним вузлом
-  function alternatives(route, chargers, opts, plan, stopIndex) {
+  function alternatives(route, chargers, opts, plan, stopIndex, limit) {
     var stops = plan.stops, cur = stops[stopIndex];
     if (!cur) return [];
     var fromKm = stopIndex > 0 ? stops[stopIndex - 1].charger.km : 0;
     var toKm = stopIndex + 1 < stops.length ? stops[stopIndex + 1].charger.km : (plan.dest ? route.distKm : Infinity);
     var base = (opts.pins || []).filter(function (id) { return id !== cur.charger.id; });
-    return chargers.filter(function (c) { return c.km > fromKm && c.km < toKm && (!opts.onlyTesla || c.tesla || c.id === cur.charger.id); })
-      .sort(function (a, b) { return a.km - b.km; })
+    var cands = chargers.filter(function (c) { return c.km > fromKm && c.km < toKm && (!opts.onlyTesla || c.tesla || c.id === cur.charger.id); })
+      .sort(function (a, b) { return a.km - b.km; });
+    var near = limit && cands.length > limit ? nearIds(cands, cur.charger.km, limit) : null;
+    return cands.filter(function (c) { return !near || near[c.id]; })
       .map(function (c) {
         var o2 = {}, key;
         for (key in opts) o2[key] = opts[key];

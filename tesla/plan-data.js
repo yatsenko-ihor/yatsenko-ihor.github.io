@@ -1,9 +1,22 @@
-// Єдине місце, звідки планувальник бере дані. Зараз це демо-заглушки;
-// згодом тут буде Tesla Fleet API (заряд авто, зарядні станції) і маршрут через OSRM.
-// Решта коду звертається лише до PlanData, тож заміна не зачепить екран і логіку.
+// Єдине місце, звідки планувальник бере дані. Сторінка сама нічого не завантажує, лише викликає PlanData.
+// Зараз джерела ручні: позиція з GPS браузера, маршрут з OSRM, зарядки з Overpass (OpenStreetMap),
+// заряд авто користувач вводить сам. Згодом тут з'явиться друге джерело: Tesla Fleet API через проксі
+// (заряд і позиція авто), і заміна не зачепить екран та логіку. Демо-дані: ?mock (не ?demo, це GPS у geo.js).
 var PlanData = (function () {
   'use strict';
+  var DEMO = /[?&]mock/.test(location.search);
+  var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
+  var ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  var ep = 0, CORRIDOR = 3000;       // зарядки не далі 3 км від маршруту
   function later(fn) { return new Promise(function (resolve) { setTimeout(function () { resolve(fn()); }, 150); }); }
+  function fail(msg) { return Promise.reject(new Error(msg)); }
+
+  // відстань у метрах (власна, щоб не залежати від geo.js)
+  function hav(a, b, c, d) {
+    var R = 6371000, r = Math.PI / 180, dLat = (c - a) * r, dLon = (d - b) * r;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
+  }
 
   var FRA = { name: 'Frankfurt', lat: 50.1109, lon: 8.6821 };
   var TRIPS = [
@@ -48,18 +61,145 @@ var PlanData = (function () {
     ]
   };
 
-  return {
-    MOCK: true,
-    trips: function () { return later(function () { return TRIPS.slice(); }); },
-    chargers: function (tripId) {
+  // ---- маршрут ----
+  // проріджує лінію: сусідні точки не ближче ~300 м, перша й остання лишаються
+  function decimate(pts) {
+    var out = [pts[0]], last = pts[0], i;
+    for (i = 1; i < pts.length - 1; i++) {
+      if (hav(last[0], last[1], pts[i][0], pts[i][1]) >= 300) { out.push(pts[i]); last = pts[i]; }
+    }
+    var end = pts[pts.length - 1];
+    if (out.length > 1 && hav(last[0], last[1], end[0], end[1]) < 300) out.pop();
+    out.push(end);
+    return out;
+  }
+  function buildRoute(pts, distM, durS) {
+    var line = decimate(pts), cum = [0], i;
+    for (i = 1; i < line.length; i++) cum.push(cum[i - 1] + hav(line[i - 1][0], line[i - 1][1], line[i][0], line[i][1]) / 1000);
+    var distKm = distM / 1000, total = cum[cum.length - 1];
+    if (total > 0) for (i = 0; i < cum.length; i++) cum[i] = cum[i] * distKm / total;
+    return { distKm: distKm, durMin: durS / 60, line: line, cum: cum };
+  }
+  function route(from, to) {
+    if (DEMO) {
       return later(function () {
-        return (SITES[tripId] || []).map(function (r) {
-          var tesla = r[7];
-          return { id: r[0], title: (tesla ? 'Supercharger ' : r[2] + ' ') + r[1], operator: r[2], lat: r[3], lon: r[4], kw: r[5], stalls: r[6], tesla: tesla, km: r[8], detourMin: r[9] };
+        var t = TRIPS[0], i;
+        for (i = 0; i < TRIPS.length; i++) if (TRIPS[i].to.lat === to.lat && TRIPS[i].to.lon === to.lon) t = TRIPS[i];
+        return { distKm: t.distKm, durMin: t.durMin, line: [[t.from.lat, t.from.lon], [t.to.lat, t.to.lon]], cum: [0, t.distKm], mockId: t.id };
+      });
+    }
+    var u = OSRM + from.lon.toFixed(5) + ',' + from.lat.toFixed(5) + ';' + to.lon.toFixed(5) + ',' + to.lat.toFixed(5) + '?overview=full&geometries=geojson';
+    return fetch(u).then(function (r) { return r.json(); }, function () { throw new Error('Не вдалося зв\'язатися з сервером маршрутів. Перевір інтернет.'); })
+      .then(function (j) {
+        if (j.code !== 'Ok' || !j.routes || !j.routes[0]) throw new Error(j.code === 'NoRoute' ? 'Дорогами до цього місця маршруту немає.' : 'Сервер маршрутів не зміг побудувати маршрут.');
+        var r0 = j.routes[0], c = r0.geometry && r0.geometry.coordinates;
+        if (!c || c.length < 2) throw new Error('Сервер маршрутів повернув порожній маршрут.');
+        return buildRoute(c.map(function (p) { return [p[1], p[0]]; }), r0.distance, r0.duration);
+      });
+  }
+
+  // ---- зарядки ----
+  // Сервери Overpass часто перевантажені (502/429), тому три спроби з паузою й зміною дзеркала
+  function overpass(q, attempt) {
+    return fetch(ENDPOINTS[ep], { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .catch(function () {
+        ep = (ep + 1) % ENDPOINTS.length;
+        if (attempt >= 2) throw new Error('Сервер карти зараз перевантажений, зарядки отримати не вдалося. Спробуй ще раз за хвилину.');
+        return new Promise(function (resolve) { setTimeout(resolve, 3000 * (attempt + 1)); }).then(function () { return overpass(q, attempt + 1); });
+      });
+  }
+  function parseCharger(el) {
+    var t = el.tags || {}, lat = el.lat != null ? el.lat : el.center && el.center.lat, lon = el.lon != null ? el.lon : el.center && el.center.lon;
+    if (lat == null || lon == null) return null;
+    if (t.access === 'private' || t.access === 'no' || t.access === 'customers') return null;
+    var kw = 0, tesla = false;
+    Object.keys(t).forEach(function (k) {
+      var m = /^socket:([a-z0-9_]+)(:output)?$/.exec(k);
+      if (!m) return;
+      if (m[2]) {
+        var n = parseFloat(String(t[k]).replace(',', '.'));
+        if (!isNaN(n)) { if (/\bW\b/.test(t[k]) && !/kW/i.test(t[k])) n /= 1000; if (n > kw) kw = n; }
+      } else if (m[1] === 'tesla_supercharger' && t[k] !== 'no') tesla = true;
+    });
+    if (/tesla/i.test((t.operator || '') + ' ' + (t.brand || '') + ' ' + (t.network || ''))) tesla = true;
+    var guess = false;
+    if (!(kw > 0)) { kw = tesla ? 250 : 150; guess = true; }
+    else if (kw < 100) return null;
+    var cap = /^\d+$/.test(String(t.capacity || '')) ? +t.capacity : null;
+    return { id: el.type + el.id, title: t.name || (tesla ? 'Tesla Supercharger' : t.operator || t.brand || t.network || 'Швидка зарядка'),
+      operator: t.operator || t.brand || t.network || '', lat: lat, lon: lon, kw: Math.round(kw), kwGuess: guess, stalls: cap, tesla: tesla };
+  }
+  // найближча точка лінії (відрізок): км уздовж маршруту й відстань у метрах
+  function project(r, lat, lon) {
+    var k = Math.cos(lat * Math.PI / 180), best = Infinity, bestKm = 0, i;
+    for (i = 0; i + 1 < r.line.length; i++) {
+      var ax = (r.line[i][1] - lon) * k * 111320, ay = (r.line[i][0] - lat) * 110574;
+      var bx = (r.line[i + 1][1] - lon) * k * 111320, by = (r.line[i + 1][0] - lat) * 110574;
+      var dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy, u = len2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+      var px = ax + u * dx, py = ay + u * dy, d = Math.sqrt(px * px + py * py);
+      if (d < best) { best = d; bestKm = r.cum[i] + u * (r.cum[i + 1] - r.cum[i]); }
+    }
+    return { km: bestKm, d: best };
+  }
+  // Прямокутники вздовж маршруту (кожні ~25 км) із запасом ~4 км: такий запит для сервера значно легший за коридор уздовж лінії
+  function boxes(r) {
+    var SEG = 25, PAD = 0.04, out = [], s = 90, w = 180, n = -90, e = -180, start = 0, i, p, k;
+    for (i = 0; i < r.line.length; i++) {
+      p = r.line[i];
+      s = Math.min(s, p[0]); n = Math.max(n, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]);
+      if (r.cum[i] - start >= SEG || i === r.line.length - 1) {
+        k = PAD / Math.max(0.2, Math.cos(p[0] * Math.PI / 180));
+        out.push([(s - PAD).toFixed(3), (w - k).toFixed(3), (n + PAD).toFixed(3), (e + k).toFixed(3)].join(','));
+        s = n = p[0]; w = e = p[1]; start = r.cum[i];
+      }
+    }
+    return out;
+  }
+  function chargers(r) {
+    if (DEMO) {
+      return later(function () {
+        return (SITES[r.mockId] || []).map(function (s) {
+          var tesla = s[7];
+          return { id: s[0], title: (tesla ? 'Supercharger ' : s[2] + ' ') + s[1], operator: s[2], lat: s[3], lon: s[4], kw: s[5], kwGuess: false, stalls: s[6], tesla: tesla, km: s[8], detourMin: s[9] };
         });
       });
-    },
-    // soc прийде з Fleet API (vehicle_data); null означає, що користувач вводить заряд сам
+    }
+    var q = '[out:json][timeout:40];(' + boxes(r).map(function (b) {
+      return 'nwr[amenity=charging_station]["socket:type2_combo"](' + b + ');nwr[amenity=charging_station]["socket:tesla_supercharger"](' + b + ');';
+    }).join('') + ');out center tags 3000;';
+    return overpass(q, 0).then(function (j) {
+      var seen = {}, list = [];
+      (j.elements || []).forEach(function (el) {
+        var c = parseCharger(el);
+        if (!c || seen[c.id]) return;
+        seen[c.id] = true;
+        var p = project(r, c.lat, c.lon);
+        if (p.d > CORRIDOR || p.km < 2 || p.km > r.distKm - 2) return;
+        c.km = p.km; c.detourMin = Math.max(1, Math.round(2 * p.d / 1000 / 0.6));
+        list.push(c);
+      });
+      list.sort(function (a, b) { return a.km - b.km; });
+      var out = [];
+      list.forEach(function (c) {
+        var prev = out[out.length - 1];
+        if (prev && prev.tesla === c.tesla && hav(prev.lat, prev.lon, c.lat, c.lon) < 400) {
+          var stalls = prev.stalls != null && c.stalls != null ? prev.stalls + c.stalls : (prev.stalls != null ? prev.stalls : c.stalls);
+          var keep = c.kw > prev.kw ? c : prev;
+          keep.stalls = stalls;
+          out[out.length - 1] = keep;
+        } else out.push(c);
+      });
+      return out;
+    });
+  }
+
+  return {
+    DEMO: DEMO,
+    trips: function () { return later(function () { return TRIPS.slice(); }); },
+    route: route,
+    chargers: chargers,
+    // позиція й заряд прийдуть з Fleet API (vehicle_data); null означає, що користувач вводить заряд сам
     car: function () { return later(function () { return { name: 'Model Y Long Range', kwh: 75, whkm: 190, soc: null }; }); }
   };
 })();

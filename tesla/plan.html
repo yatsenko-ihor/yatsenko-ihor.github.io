@@ -17,6 +17,14 @@
   .opt b { display: block; font-size: 17px; }
   .opt small { color: var(--dim); font-size: 14px; }
   .opt.sel { border-color: var(--accent); background: var(--card); color: var(--text); }
+  input[type=text] { width: 100%; height: 48px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font-size: 16px; margin-bottom: 8px; }
+  label.lb { display: block; color: var(--dim); font-size: 14px; margin: 6px 0 4px; }
+  .rcard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; }
+  .rcard b { display: block; font-size: 18px; }
+  .rcard small { color: var(--dim); font-size: 14px; display: block; margin-top: 2px; }
+  .rcard .acts { display: flex; gap: 8px; margin-top: 10px; }
+  .rcard .acts .btn { flex: 1; min-height: 48px; padding: 0 8px; font-size: 15px; }
+  .warn { color: var(--warn); font-size: 14px; margin-top: 8px; line-height: 1.4; }
   .step { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px; margin-bottom: 8px; }
   .step small { color: var(--dim); font-size: 14px; display: block; }
   .step .r { display: flex; align-items: center; gap: 8px; }
@@ -57,7 +65,7 @@
 <nav class="top">
   <a class="home" href="./">← Тулбокс</a>
   <h1>Планувальник</h1>
-  <span class="stat wait"><i></i><span>Демо-дані</span></span>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
 </nav>
 <main>
   <div class="col" id="left"><div class="msg">Завантажую…</div></div>
@@ -69,12 +77,15 @@
 <script src="ice.js"></script>
 <script src="car-link.js"></script>
 <script src="nav.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
 <script src="plan-core.js"></script>
 <script src="plan-data.js"></script>
 <script>
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
-var KEY = 'tt-plan', SVGNS = 'http://www.w3.org/2000/svg';
+var KEY = 'tt-plan', TRIPKEY = 'tt-plan-trip', SVGNS = 'http://www.w3.org/2000/svg';
 var D = Plan.DEFAULTS;
 var STEPS = [
   { k: 'startSoc', label: 'Заряд зараз', min: 10, max: 100 },
@@ -83,7 +94,11 @@ var STEPS = [
   { k: 'maxCharge', label: 'Заряджати не вище', min: 60, max: 100 }
 ];
 var st = { tripId: null, startSoc: D.startSoc, minCharger: D.minCharger, minDest: D.minDest, maxCharge: D.maxCharge, onlyTesla: false, pins: [] };
+var DEMO = PlanData.DEMO;
 var trips = [], car = null, chargers = [], loadTok = 0, pop = null, plan = null, valEls = {}, tripEls = {}, segEls = {};
+var T = null;            // побудована поїздка: { from, to, route: { distKm, durMin }, chargers, t }
+var req = null;          // останній запит { from, to }, щоб повторити
+var busy = '', failMsg = '', routeBox = null, goNote = '', fName = '', fCoords = '';
 
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -97,11 +112,29 @@ function load() {
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   if (!s || typeof s !== 'object') return;
   STEPS.forEach(function (p) { if (typeof s[p.k] === 'number') st[p.k] = clamp(Math.round(s[p.k] / 5) * 5, p.min, p.max); });
-  if (typeof s.tripId === 'string') st.tripId = s.tripId;
+  if (DEMO && typeof s.tripId === 'string') st.tripId = s.tripId;
   st.onlyTesla = s.onlyTesla === true;
   if (Array.isArray(s.pins)) st.pins = s.pins.filter(function (x) { return typeof x === 'string'; });
 }
-function trip() { for (var i = 0; i < trips.length; i++) if (trips[i].id === st.tripId) return trips[i]; return null; }
+function saveTrip() {
+  if (DEMO || !T) return;
+  try { localStorage.setItem(TRIPKEY, JSON.stringify({ from: T.from, to: T.to, route: T.route, chargers: T.chargers, t: T.t })); } catch (e) {}
+}
+function loadTrip() {
+  var s = null;
+  try { s = JSON.parse(localStorage.getItem(TRIPKEY)); } catch (e) {}
+  if (!s || !s.from || !s.to || !s.route || !Array.isArray(s.chargers)) return null;
+  if (typeof s.route.distKm !== 'number' || typeof s.route.durMin !== 'number' || typeof s.to.lat !== 'number' || typeof s.from.lat !== 'number') return null;
+  return { from: s.from, to: s.to, route: { distKm: s.route.distKm, durMin: s.route.durMin }, chargers: s.chargers, t: s.t || 0 };
+}
+// координати з тексту: «50.11, 8.68», посилання Google Maps з @lat,lon, q=lat,lon або !3dlat!4dlon
+function parseCoords(s) {
+  var m = /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/.exec(s) || /(-?\d{1,2}\.\d{3,})\s*(?:,|%2C)\s*(-?\d{1,3}\.\d{3,})/i.exec(s);
+  if (!m) m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(s);
+  if (!m) return null;
+  var lat = +m[1], lon = +m[2];
+  return (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) ? { lat: lat, lon: lon } : null;
+}
 function opts() {
   return { startSoc: st.startSoc, minCharger: st.minCharger, minDest: st.minDest, maxCharge: st.maxCharge, kwh: car.kwh, whkm: car.whkm,
     overheadMin: D.overheadMin, pins: st.pins, onlyTesla: st.onlyTesla };
@@ -111,12 +144,8 @@ function opts() {
 function buildLeft() {
   var L = $('left'); L.innerHTML = '';
   L.appendChild(el('div', 'cap', 'Маршрут'));
-  trips.forEach(function (t) {
-    var b = el('button', 'opt'); b.appendChild(el('b', '', t.from.name + ' → ' + t.to.name));
-    b.appendChild(el('small', '', t.distKm + ' км · ' + fmtMin(t.durMin)));
-    b.onclick = function () { if (st.tripId !== t.id) { st.tripId = t.id; st.pins = []; save(); fetchChargers(); } };
-    tripEls[t.id] = b; L.appendChild(b);
-  });
+  routeBox = el('div'); L.appendChild(routeBox);
+  buildRoutePart();
   L.appendChild(el('div', 'cap', 'Заряд'));
   STEPS.forEach(function (p) {
     var box = el('div', 'step'), r = el('div', 'r'), v = el('span', 'v');
@@ -133,8 +162,70 @@ function buildLeft() {
     segEls[f[0]] = b; seg.appendChild(b);
   });
   L.appendChild(seg);
-  L.appendChild(el('div', 'note', 'Заряд авто поки вводиш сам. Маршрут і зарядки — демо-дані.'));
+  L.appendChild(el('div', 'note', 'Заряд авто вводиш сам. Маршрут: OSRM, зарядки: © учасники OpenStreetMap. Наявність місць і затори не враховано.'));
   refresh();
+}
+function typing() { return document.activeElement && document.activeElement.tagName === 'INPUT'; }
+function buildRoutePart() {
+  var B = routeBox; B.innerHTML = ''; tripEls = {};
+  if (DEMO) {
+    trips.forEach(function (t) {
+      var b = el('button', 'opt'); b.appendChild(el('b', '', t.from.name + ' → ' + t.to.name));
+      b.appendChild(el('small', '', t.distKm + ' км · ' + fmtMin(t.durMin)));
+      b.onclick = function () { if (st.tripId !== t.id) { st.tripId = t.id; save(); build(t.from, { name: t.to.name, lat: t.to.lat, lon: t.to.lon }); refresh(); } };
+      tripEls[t.id] = b; B.appendChild(b);
+    });
+    return;
+  }
+  if (T) {
+    var c = el('div', 'rcard');
+    c.appendChild(el('b', '', T.to.name));
+    c.appendChild(el('small', '', Math.round(T.route.distKm) + ' км · ' + fmtMin(T.route.durMin)));
+    c.appendChild(el('small', '', 'зарядок на маршруті: ' + T.chargers.length));
+    var acts = el('div', 'acts'), up = el('button', 'btn', 'Оновити звідси'), ch = el('button', 'btn', 'Змінити ціль');
+    up.onclick = function () {
+      var f = Geo.last();
+      if (!f) { goNote = 'Немає позиції GPS. Зачекай на сигнал.'; buildRoutePart(); return; }
+      goNote = ''; build({ lat: f.lat, lon: f.lon }, { name: T.to.name, lat: T.to.lat, lon: T.to.lon });
+    };
+    ch.onclick = function () { T = null; chargers = []; goNote = ''; busy = ''; failMsg = ''; ++loadTok; buildRoutePart(); render(); };
+    acts.appendChild(up); acts.appendChild(ch); c.appendChild(acts);
+    if (goNote) c.appendChild(el('div', 'warn', goNote));
+    B.appendChild(c);
+    return;
+  }
+  var f2 = Geo.last(), list = [];
+  Zones.list().forEach(function (z) { list.push({ name: z.name, lat: z.lat, lon: z.lon, from: 'геозона' }); });
+  var inbox = [];
+  try { inbox = JSON.parse(localStorage.getItem('tt-inbox')) || []; } catch (e) {}
+  inbox.slice(0, 8).forEach(function (it) {
+    var pc2 = parseCoords(String(it.v));
+    if (pc2) list.push({ name: 'З телефона', lat: pc2.lat, lon: pc2.lon, from: pc2.lat.toFixed(4) + ', ' + pc2.lon.toFixed(4) });
+  });
+  list.forEach(function (o) {
+    var b = el('button', 'opt'); b.appendChild(el('b', '', o.name));
+    b.appendChild(el('small', '', o.from + (f2 ? ' · ' + Geo.fmtDist(Geo.hav(f2.lat, f2.lon, o.lat, o.lon)) + ' по прямій' : '')));
+    b.onclick = function () { go(o.name, o.lat, o.lon); };
+    B.appendChild(b);
+  });
+  var l1 = el('label', 'lb', 'Назва'), i1 = el('input'), l2 = el('label', 'lb', 'Координати або посилання Google Maps'), i2 = el('input');
+  i1.type = 'text'; i1.id = 'pName'; i1.placeholder = 'напр. Берлін'; i1.autocomplete = 'off'; i1.value = fName; l1.htmlFor = 'pName';
+  i2.type = 'text'; i2.id = 'pCoords'; i2.placeholder = '52.52, 13.405'; i2.autocomplete = 'off'; i2.setAttribute('autocapitalize', 'off'); i2.spellcheck = false; i2.value = fCoords; l2.htmlFor = 'pCoords';
+  i1.oninput = function () { fName = i1.value; }; i2.oninput = function () { fCoords = i2.value; };
+  var gb = el('button', 'btn main', 'Побудувати маршрут'); gb.style.cssText = 'width:100%;margin-top:6px';
+  gb.onclick = function () {
+    var cc = parseCoords(i2.value);
+    if (!cc) { goNote = 'Не бачу координат. Потрібно щось на зразок 52.52, 13.405 або повне посилання Google Maps (короткі maps.app.goo.gl не підходять).'; buildRoutePart(); return; }
+    go((i1.value.trim() || 'Ціль').slice(0, 40), cc.lat, cc.lon);
+  };
+  B.appendChild(l1); B.appendChild(i1); B.appendChild(l2); B.appendChild(i2); B.appendChild(gb);
+  if (goNote) B.appendChild(el('div', 'warn', goNote));
+}
+function go(name, lat, lon) {
+  var f = Geo.last();
+  if (!f) { goNote = 'Немає позиції GPS. Зачекай на сигнал.'; buildRoutePart(); return; }
+  goNote = ''; fName = ''; fCoords = '';
+  build({ lat: f.lat, lon: f.lon }, { name: name, lat: lat, lon: lon });
 }
 function stepBy(p, d) { st[p.k] = clamp(st[p.k] + d, p.min, p.max); save(); refresh(); }
 function refresh() {
@@ -152,9 +243,10 @@ function svg(tag, attrs, css) {
   return e;
 }
 function chart(t, r) {
+  var dist = t.route.distKm;
   var W = 600, H = 120, X0 = 34, X1 = 590, Y0 = 8, Y1 = 98;
   var g = svg('svg', { id: 'chart', viewBox: '0 0 ' + W + ' ' + H });
-  var x = function (km) { return X0 + km / t.distKm * (X1 - X0); }, y = function (s) { return Y0 + (1 - s / 100) * (Y1 - Y0); };
+  var x = function (km) { return X0 + km / dist * (X1 - X0); }, y = function (s) { return Y0 + (1 - s / 100) * (Y1 - Y0); };
   g.appendChild(svg('line', { x1: X0, x2: X1, y1: Y1, y2: Y1 }, { stroke: 'var(--line)', strokeWidth: 1 }));
   g.appendChild(svg('line', { x1: X0, x2: X1, y1: y(st.minCharger), y2: y(st.minCharger) }, { stroke: 'var(--warn)', strokeWidth: 1, strokeDasharray: '5 4' }));
   var lb = svg('text', { x: X1, y: y(st.minCharger) - 4, 'text-anchor': 'end' }, { fill: 'var(--warn)', fontSize: '11px' });
@@ -165,7 +257,7 @@ function chart(t, r) {
   var chosen = {}; r.stops.forEach(function (s) { chosen[s.charger.id] = true; });
   chargers.forEach(function (c) { if (!chosen[c.id]) g.appendChild(svg('circle', { cx: x(c.km), cy: Y1, r: 3 }, { fill: 'var(--faint)' })); });
   r.stops.forEach(function (s) { g.appendChild(svg('circle', { cx: x(s.charger.km), cy: Y1, r: 6 }, { fill: 'var(--accent)' })); });
-  var e0 = svg('text', { x: X0, y: H - 6 }, { fill: 'var(--dim)', fontSize: '11px' }); e0.textContent = t.from.name; g.appendChild(e0);
+  var e0 = svg('text', { x: X0, y: H - 6 }, { fill: 'var(--dim)', fontSize: '11px' }); e0.textContent = 'Старт'; g.appendChild(e0);
   var e1 = svg('text', { x: X1, y: H - 6, 'text-anchor': 'end' }, { fill: 'var(--dim)', fontSize: '11px' }); e1.textContent = t.to.name; g.appendChild(e1);
   return g;
 }
@@ -174,8 +266,8 @@ function stopRow(t, s, i) {
   var r = el('div', 'row'), tx = el('div', 'txt'), label = NavSend.label(), c = s.charger;
   r.appendChild(el('span', 'pc', pc(s.arrive)));
   tx.appendChild(el('b', '', c.title));
-  tx.appendChild(el('small', '', 'зарядити до ' + pc(s.chargeTo) + ' · ' + fmtMin(s.chargeMin) + (s.pinned ? ' · закріплено' : '')));
-  r.appendChild(tx); r.appendChild(el('span', 'kw', c.kw + ' кВт'));
+  tx.appendChild(el('small', '', 'зарядити до ' + pc(s.chargeTo) + ' · ' + fmtMin(s.chargeMin) + (c.stalls != null ? ' · ' + c.stalls + ' місць' : '') + (s.pinned ? ' · закріплено' : '')));
+  r.appendChild(tx); r.appendChild(el('span', 'kw', (c.kwGuess ? '≈' : '') + c.kw + ' кВт'));
   var ch = el('button', 'btn', 'Змінити'); ch.onclick = function () { openAlt(i); }; r.appendChild(ch);
   var go = el('button', 'btn', label); go.onclick = function () { NavSend.go({ title: c.title, lat: c.lat, lon: c.lon }); }; r.appendChild(go);
   return r;
@@ -188,11 +280,17 @@ function endRow(name, lab, soc) {
 }
 function leg(km, min) { return el('div', 'leg', '↓ ' + Math.round(km) + ' км · ' + fmtMin(min)); }
 function render() {
-  var R = $('right'), t = trip();
+  var R = $('right'), t = T;
   R.innerHTML = '';
-  if (!t) return;
-  if (!chargers.length) { R.appendChild(el('div', 'msg', 'Завантажую…')); return; }
-  var r = Plan.solve(t, chargers, opts()); plan = r;
+  if (busy) { R.appendChild(el('div', 'msg', busy)); return; }
+  if (failMsg) {
+    R.appendChild(el('div', 'err', failMsg));
+    if (req) { var rt = el('button', 'btn', 'Спробувати ще'); rt.style.minHeight = '48px'; rt.onclick = function () { build(req.from, req.to); }; R.appendChild(rt); }
+    return;
+  }
+  if (!t) { R.appendChild(el('div', 'msg', 'Обери ціль ліворуч, і я побудую маршрут із зарядками.')); return; }
+  if (!chargers.length) { R.appendChild(el('div', 'msg', 'Зарядок швидше 100 кВт уздовж маршруту не знайшов.')); }
+  var r = Plan.solve(t.route, chargers, opts()); plan = r;
   var tl = el('div', 'tiles');
   tl.appendChild(tile('У дорозі', r.ok ? fmtMin(r.totalMin) : '—'));
   tl.appendChild(tile('На зарядках', r.ok ? fmtMin(r.chargeMinTotal) : '—'));
@@ -204,7 +302,7 @@ function render() {
     R.appendChild(el('div', 'err', 'Із таким запасом не доїхати: ' + (r.reachKm ? 'після ' + Math.round(r.reachKm) + ' км' : 'від старту') + ' немає зарядки, куди доїдеш із ≥ ' + st.minCharger +
       '%. Зменш мінімум або підніми стелю заряду.'));
   }
-  R.appendChild(endRow(t.from.name, 'Старт', st.startSoc));
+  R.appendChild(endRow('Старт', 'Зараз', st.startSoc));
   r.stops.forEach(function (s, i) { R.appendChild(leg(s.legKm, s.legMin)); R.appendChild(stopRow(t, s, i)); });
   if (r.ok) { R.appendChild(leg(r.dest.legKm, r.dest.legMin)); R.appendChild(endRow(t.to.name, 'Фініш', r.dest.arrive)); }
   if (st.pins.length) {
@@ -216,7 +314,7 @@ function render() {
 // ---- заміна зупинки ----
 function closePop() { if (pop) { pop.remove(); pop = null; } }
 function openAlt(i) {
-  var t = trip(), o = opts(), cur = plan.stops[i], alts = Plan.alternatives(t, chargers, o, plan, i);
+  var o = opts(), cur = plan.stops[i], alts = Plan.alternatives(T.route, chargers, o, plan, i, 25);
   closePop();
   pop = el('div'); pop.style.cssText = 'position:fixed;inset:0;z-index:50;background:rgba(8,9,12,.8);display:flex;align-items:center;justify-content:center;padding:20px';
   var card = el('div', 'card'); card.style.cssText = 'width:100%;max-width:560px;max-height:100%;display:flex;flex-direction:column;padding:18px';
@@ -227,7 +325,7 @@ function openAlt(i) {
     var b = el('button', 'alt' + (a.current ? ' cur' : '')), tx = el('div', 't');
     tx.appendChild(el('b', '', a.charger.title));
     tx.appendChild(el('small', '', a.ok ? 'приїзд ' + pc(a.arrive) + (a.current ? ' · зараз' : '') : 'не вистачить заряду'));
-    b.appendChild(tx); b.appendChild(el('span', 'kw', a.charger.kw + ' кВт'));
+    b.appendChild(tx); b.appendChild(el('span', 'kw', (a.charger.kwGuess ? '≈' : '') + a.charger.kw + ' кВт'));
     if (a.ok) {
       var d = Math.round(a.deltaMin);
       b.appendChild(el('span', 'd', d > 0 ? '+' + d + ' хв' : d < 0 ? '−' + (-d) + ' хв' : 'так само'));
@@ -252,25 +350,47 @@ function openAlt(i) {
 }
 
 // ---- дані ----
-function fetchChargers() {
-  var tok = ++loadTok, t = trip();
-  chargers = []; refresh();
-  if (!t) return;
-  PlanData.chargers(t.id).then(function (list) {
+function build(from, to) {
+  var tok = ++loadTok;
+  req = { from: from, to: to }; T = null; chargers = []; failMsg = ''; busy = 'Будую маршрут…';
+  buildRoutePart(); render();
+  PlanData.route(from, to).then(function (route) {
+    if (tok !== loadTok) return null;
+    busy = 'Шукаю зарядки вздовж маршруту… Це може тривати до хвилини.'; render();
+    return PlanData.chargers(route).then(function (list) {
+      if (tok !== loadTok) return;
+      T = { from: from, to: to, route: { distKm: route.distKm, durMin: route.durMin }, chargers: list, t: Date.now() };
+      chargers = list; busy = ''; st.pins = []; save(); saveTrip();
+      buildRoutePart(); refresh();
+    });
+  }).catch(function (e) {
     if (tok !== loadTok) return;
-    chargers = list;
-    var ids = {}; list.forEach(function (c) { ids[c.id] = true; });
-    st.pins = st.pins.filter(function (id) { return ids[id]; }); save();
-    refresh();
+    busy = ''; failMsg = (e && e.message) || 'Не вдалося побудувати маршрут.';
+    buildRoutePart(); render();
   });
 }
 load();
+if (DEMO) { $('st').className = 'stat wait'; $('stTxt').textContent = 'Демо-дані'; }
+else T = loadTrip();
+if (T) chargers = T.chargers;
 Promise.all([PlanData.trips(), PlanData.car()]).then(function (res) {
   trips = res[0]; car = res[1];
   if (car.soc != null) st.startSoc = clamp(Math.round(car.soc / 5) * 5, 10, 100);
-  if (!trip()) { st.tripId = trips[0].id; st.pins = []; }
-  buildLeft(); fetchChargers();
+  if (DEMO) {
+    var cur = null;
+    trips.forEach(function (t) { if (t.id === st.tripId) cur = t; });
+    if (!cur) { cur = trips[0]; st.tripId = cur.id; st.pins = []; }
+    buildLeft();
+    build(cur.from, { name: cur.to.name, lat: cur.to.lat, lon: cur.to.lon });
+  } else buildLeft();
 });
+var gotFix = false;
+Geo.on(function (f) {
+  if (!DEMO) { $('st').className = 'stat on'; $('stTxt').textContent = 'GPS ±' + Math.round(f.acc) + ' м'; }
+  if (!gotFix) { gotFix = true; if (routeBox && !DEMO && !T && !typing()) buildRoutePart(); }
+});
+Geo.onError(function (msg) { if (!DEMO) { $('st').className = 'stat err'; $('stTxt').textContent = msg; } });
+Geo.start();
 CarLink.start('plan');
 </script>
 </body>
