@@ -1,7 +1,6 @@
 // Єдине місце, звідки планувальник бере дані. Сторінка сама нічого не завантажує, лише викликає PlanData.
-// Зараз джерела ручні: позиція з GPS браузера, маршрут з OSRM, зарядки з Overpass (OpenStreetMap),
-// заряд авто користувач вводить сам. Згодом тут з'явиться друге джерело: Tesla Fleet API через проксі
-// (заряд і позиція авто), і заміна не зачепить екран та логіку. Демо-дані: ?mock (не ?demo, це GPS у geo.js).
+// Два режими: ручний (позиція з GPS браузера, заряд користувач вводить сам) і Tesla Fleet API через проксі
+// з папки worker/ (заряд і позиція авто). Маршрут з OSRM, зарядки з Overpass (OpenStreetMap). Демо-дані: ?mock (не ?demo, це GPS у geo.js).
 var PlanData = (function () {
   'use strict';
   var DEMO = /[?&]mock/.test(location.search);
@@ -194,12 +193,65 @@ var PlanData = (function () {
     });
   }
 
+  // ---- Tesla Fleet API через проксі (папка worker/) ----
+  // Налаштування в localStorage 'tt-fleet': { url, key, on }. Кожен запит до проксі платний, тому викликати лише за дією користувача.
+  function normUrl(u) {
+    u = String(u == null ? '' : u).trim();
+    if (!/^https:\/\/[^\s\/]+/i.test(u)) return '';
+    return u.replace(/\/+$/, '');
+  }
+  function fleet() {
+    var s = null;
+    try { s = JSON.parse(localStorage.getItem('tt-fleet')); } catch (e) {}
+    if (!s || typeof s !== 'object') s = {};
+    return { url: normUrl(s.url), key: typeof s.key === 'string' ? s.key.trim() : '', on: s.on === true };
+  }
+  function setFleet(cfg) {
+    var c = { url: normUrl(cfg && cfg.url), key: cfg && typeof cfg.key === 'string' ? cfg.key.trim() : '', on: !!(cfg && cfg.on) };
+    try { localStorage.setItem('tt-fleet', JSON.stringify(c)); } catch (e) {}
+    return c;
+  }
+  function fleetOn() { var f = fleet(); return !!(f.on && f.url && f.key); }
+  // запит до проксі; помилки з короткими українськими текстами
+  function proxy(method, path, body) {
+    var f = fleet(), init = { method: method, headers: { Authorization: 'Bearer ' + f.key } };
+    if (body) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
+    return fetch(f.url + path, init).then(function (r) {
+      return r.json().then(function (j) { return { status: r.status, j: j || {} }; }, function () { return { status: r.status, j: {} }; });
+    }, function () { throw new Error('Проксі недоступний. Перевір адресу й інтернет.'); }).then(function (x) {
+      if (x.status === 401) throw new Error('Ключ не підійшов.');
+      if (x.status === 409) throw new Error('Проксі ще не прив\'язаний до акаунта Tesla. Відкрий його адресу /auth/start.');
+      if (x.status === 429) throw new Error('Забагато запитів. Спробуй за хвилину.');
+      if (x.status < 200 || x.status >= 300 || x.j.ok === false) throw new Error('Проксі відповів помилкою (' + x.status + (x.j.error ? ', ' + x.j.error : '') + ').');
+      return x.j;
+    });
+  }
+  function car() {
+    if (!fleetOn()) return later(function () { return { name: 'Model Y Long Range', kwh: 75, whkm: 190, soc: null, source: 'manual' }; });
+    return proxy('GET', '/car').then(function (j) {
+      var on = j.online === true;
+      return { name: 'Model Y Long Range', kwh: 75, whkm: 190, soc: on && typeof j.soc === 'number' ? j.soc : null,
+        lat: on && typeof j.lat === 'number' ? j.lat : null, lon: on && typeof j.lon === 'number' ? j.lon : null,
+        dest: on && j.dest && typeof j.dest.lat === 'number' && typeof j.dest.lon === 'number' ? j.dest : null,
+        online: on, source: 'fleet' };
+    });
+  }
+  // надсилає зупинку в навігацію авто; без Tesla-режиму нічого не робить
+  function sendStop(place) {
+    if (!fleetOn()) return Promise.resolve({ sent: false });
+    return proxy('POST', '/nav', { title: place.title, lat: place.lat, lon: place.lon }).then(function (j) {
+      if (j.ok && j.result) return { sent: true };
+      throw new Error(j.reason ? 'Авто не прийняло точку: ' + j.reason : 'Авто не прийняло точку.');
+    });
+  }
+
   return {
     DEMO: DEMO,
     trips: function () { return later(function () { return TRIPS.slice(); }); },
     route: route,
     chargers: chargers,
-    // позиція й заряд прийдуть з Fleet API (vehicle_data); null означає, що користувач вводить заряд сам
-    car: function () { return later(function () { return { name: 'Model Y Long Range', kwh: 75, whkm: 190, soc: null }; }); }
+    fleet: fleet, setFleet: setFleet, fleetOn: fleetOn, normUrl: normUrl,
+    car: car,
+    sendStop: sendStop
   };
 })();

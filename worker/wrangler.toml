@@ -1,0 +1,21 @@
+name = "tesla-toolbox-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Не секретні налаштування. Секрети (TESLA_CLIENT_SECRET, OWNER_KEY) ставляться командою `wrangler secret put`.
+[vars]
+TESLA_CLIENT_ID = "REPLACE_ME"
+VIN = "REPLACE_ME"
+ALLOWED_ORIGIN = "https://yatsenko-ihor.github.io"
+FLEET_BASE = "https://fleet-api.prd.eu.vn.cloud.tesla.com"
+REDIRECT_URI = "https://REPLACE_ME/auth/callback"
+
+[[durable_objects.bindings]]
+name = "TOKEN_STORE"
+class_name = "TokenStore"
+
+# Клас на SQLite-сховищі (на безкоштовному плані доступний лише він). Це новий синтаксис `exports`,
+# він замінює старий масив [[migrations]] з new_sqlite_classes.
+[exports.TokenStore]
+type = "durable-object"
+storage = "sqlite"
