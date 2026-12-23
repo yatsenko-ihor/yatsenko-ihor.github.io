@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="uk">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Snowflake Lab</title>
+    <link rel="icon" href="./favicon.ico" sizes="48x48">
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <script type="module" crossorigin src="./assets/index-J0RWAGbF.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-C29bHovF.css">
+</head>
+
+<body data-theme="winter">
+    <div id="snow" aria-hidden="true"></div>
+    <canvas id="c"></canvas>
+    <div class="garland" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+
+    <header class="topbar">
+        <h1><i data-icon="logo"></i><span>Snowflake Lab<small data-i18n="subtitle"></small></span></h1>
+        <div class="segmented screen-switch" role="group">
+            <button data-screen-button="edit"><i data-icon="edit"></i><span data-i18n="editor"></span></button>
+            <button data-screen-button="2d"><i data-icon="square"></i><span data-i18n="preview2d"></span></button>
+            <button data-screen-button="3d"><i data-icon="cube"></i><span data-i18n="preview3d"></span></button>
+        </div>
+        <button id="open-model" type="button" data-i18n-label="openModel"><i data-icon="upload"></i><span data-i18n="open"></span><span>JSON</span></button>
+        <input id="model-file" type="file" accept=".json,application/json" hidden>
+        <div class="menu">
+            <button id="export" class="primary" aria-haspopup="true" aria-expanded="false"><i data-icon="download"></i><span data-i18n="export"></span><i data-icon="chevronDown"></i></button>
+            <ul id="export-list" hidden>
+                <li><button data-action="stl">STL<small data-i18n="forPrint"></small></button></li>
+                <li><button data-action="scad">SCAD<small>OpenSCAD</small></button></li>
+                <li><button data-action="png">PNG<small data-i18n="picture"></small></button></li>
+                <li><button data-action="svg">SVG<small data-i18n="forCut"></small></button></li>
+                <li><button data-action="json">JSON<small data-i18n="forShare"></small></button></li>
+            </ul>
+        </div>
+        <div class="switches">
+            <div id="theme-switch" class="segmented" role="group" data-i18n-label="theme"></div>
+            <div id="lang-switch" class="segmented" role="group" data-i18n-label="language"></div>
+            <button id="open-about" type="button" data-i18n-label="author" aria-haspopup="dialog"><i data-icon="user"></i></button>
+        </div>
+    </header>
+
+    <button id="grow" type="button"></button>
+    <p id="notice" role="status" hidden></p>
+
+    <dialog id="about" class="popup">
+        <header>
+            <h2 data-i18n="author"></h2>
+            <button type="button" data-close data-i18n-label="close"><i data-icon="close"></i></button>
+        </header>
+        <p>Ihor Yatsenko</p>
+        <p><a href="mailto:yatsenko.ihor@gmail.com">yatsenko.ihor@gmail.com</a></p>
+    </dialog>
+
+    <aside id="panel" class="panel"></aside>
+
+    <div id="scad-panel">
+        <div class="scad-layout">
+            <section class="scad-preview">
+                <div id="scad-visual">
+                    <!-- SVG preview will be injected here -->
+                </div>
+                <div id="scad-3d">
+                    <canvas id="scad-3d-canvas"></canvas>
+                    <div class="view-options">
+                        <select id="view-scene" data-i18n-label="scene">
+                            <option value="winter" data-i18n="sceneWinter"></option>
+                            <option value="studio" data-i18n="sceneStudio"></option>
+                        </select>
+                        <select id="view-material" data-i18n-label="material">
+                            <option value="snow" data-i18n="materialSnow"></option>
+                            <option value="gold" data-i18n="materialGold"></option>
+                            <option value="ice" data-i18n="materialIce"></option>
+                        </select>
+                    </div>
+                    <p class="view-hint mouse" data-i18n="hintMouse"></p>
+                    <p class="view-hint touch" data-i18n="hintTouch"></p>
+                    <div class="view-toolbar">
+                        <div class="segmented">
+                            <button data-3d="zoom-out" data-i18n-label="zoomOut"><i data-icon="minus"></i></button>
+                            <button data-3d="zoom-in" data-i18n-label="zoomIn"><i data-icon="plus"></i></button>
+                            <button data-3d="fit" data-i18n-label="fit"><i data-icon="fit"></i></button>
+                        </div>
+                        <div class="segmented">
+                            <button data-3d="front" data-i18n="viewFront"></button>
+                            <button data-3d="angle" data-i18n="viewAngle"></button>
+                            <button data-3d="side" data-i18n="viewSide"></button>
+                        </div>
+                        <div class="segmented">
+                            <button data-3d="rotate" data-i18n-label="rotate" aria-pressed="false"><i data-icon="rotate"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section class="scad-source">
+                <div class="scad-toolbar">
+                    <strong data-i18n="code"></strong>
+                    <button id="copy-scad"><i data-icon="copy"></i><span data-i18n="copy"></span></button>
+                </div>
+                <pre id="scad-code" tabindex="0"></pre>
+            </section>
+        </div>
+    </div>
+</body>
+
+</html>
