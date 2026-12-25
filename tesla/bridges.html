@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мости й тунелі — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 14px; height: calc(100% - 60px); display: flex; flex-direction: column; gap: 10px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .tile b { font-size: 34px; }
+  #now { font-size: 18px; min-height: 28px; color: var(--accent); font-weight: 600; }
+  #list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--info); border-radius: 0; padding: 8px 12px; margin-bottom: 6px; min-height: 52px; }
+  .row.t { border-left-color: var(--warn); }
+  .row b { flex: 1; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row small { color: var(--dim); font-size: 13px; flex: none; }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Мости й тунелі</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="tiles">
+    <div class="tile"><span>Тунелі сьогодні</span><b id="cT">0</b></div>
+    <div class="tile"><span>Мости сьогодні</span><b id="cB">0</b></div>
+    <div class="tile"><span>Тунелі за тиждень</span><b id="wT">0</b></div>
+    <div class="tile"><span>Мости за тиждень</span><b id="wB">0</b></div>
+  </div>
+  <div id="now"></div>
+  <div id="list"></div>
+  <p class="note" style="margin:0">Рахує, поки ця сторінка відкрита. Враховано мости від 80 м і тунелі від 40 м на великих дорогах за даними OpenStreetMap.</p>
+</main>
+<script src="osm.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var ways = [], fetchAt = null, loading = false, failAt = 0, inside = null, miss = 0, lastCount = {};
+function load() { try { return JSON.parse(localStorage.getItem('tt-bridges')) || { days: {} }; } catch (e) { return { days: {} }; } }
+function save(d) { try { localStorage.setItem('tt-bridges', JSON.stringify(d)); } catch (e) {} }
+function dayKey(t) { var d = new Date(t), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+function fetchWays(f) {
+  loading = true; var at = { lat: f.lat, lon: f.lon }, c = f.lat.toFixed(5) + ',' + f.lon.toFixed(5);
+  var hw = '[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified)$"]';
+  OSM.q('[out:json][timeout:25];(way(around:3000,' + c + ')' + hw + '[tunnel][tunnel!~"^(no|culvert)$"];way(around:3000,' + c + ')' + hw + '[bridge][bridge!=no];);out tags geom;').then(function (j) {
+    ways = (j.elements || []).filter(function (w) { return w.geometry && w.geometry.length > 1; }).map(function (w) {
+      var t = !!(w.tags && w.tags.tunnel && !/^(no|culvert)$/.test(w.tags.tunnel)), len = OSM.length(w.geometry);
+      var a = Infinity, b = -Infinity, c2 = Infinity, d = -Infinity;
+      w.geometry.forEach(function (p) { if (p.lat < a) a = p.lat; if (p.lat > b) b = p.lat; if (p.lon < c2) c2 = p.lon; if (p.lon > d) d = p.lon; });
+      return { id: w.id, k: t ? 't' : 'b', name: (w.tags && (w.tags.name || w.tags.ref)) || '', len: len, g: w.geometry, box: [a, b, c2, d] };
+    }).filter(function (w) { return w.len >= (w.k === 't' ? 40 : 80); });
+    fetchAt = at; loading = false; failAt = 0;
+  }, function () { loading = false; failAt = Date.now(); });
+}
+function check(f) {
+  var kx = 111320 * Math.cos(f.lat * Math.PI / 180), ky = 110540, hit = null;
+  for (var i = 0; i < ways.length; i++) {
+    var w = ways[i], b = w.box;
+    if ((b[0] - f.lat) * ky > 30 || (f.lat - b[1]) * ky > 30 || (b[2] - f.lon) * kx > 30 || (f.lon - b[3]) * kx > 30) continue;
+    if (OSM.distToLine(f.lat, f.lon, w.g) <= 14) { hit = w; break; }
+  }
+  if (hit) {
+    miss = 0;
+    if (!inside || inside.id !== hit.id) {
+      inside = hit;
+      var now = Date.now();
+      if (!lastCount[hit.id] || now - lastCount[hit.id] > 120000) {
+        lastCount[hit.id] = now;
+        var d = load(), k = dayKey(now), r = d.days[k] || (d.days[k] = { t: 0, b: 0, items: [] });
+        if (hit.k === 't') r.t++; else r.b++;
+        r.items.unshift({ k: hit.k, name: hit.name, len: Math.round(hit.len), ts: now }); r.items = r.items.slice(0, 80);
+        var keys = Object.keys(d.days).sort(); while (keys.length > 60) delete d.days[keys.shift()];
+        save(d);
+      }
+    }
+  } else if (inside && ++miss >= 4) { inside = null; miss = 0; }
+}
+function fmtLen(m) { return TTPref ? TTPref.dist(m) : Math.round(m) + ' м'; }
+function paint() {
+  var d = load(), k = dayKey(Date.now()), r = d.days[k] || { t: 0, b: 0, items: [] }, wt = 0, wb = 0;
+  for (var i = 0; i < 7; i++) { var x = d.days[dayKey(Date.now() - i * 86400000)]; if (x) { wt += x.t; wb += x.b; } }
+  $('cT').textContent = r.t; $('cB').textContent = r.b; $('wT').textContent = wt; $('wB').textContent = wb;
+  $('now').textContent = inside ? (inside.k === 't' ? 'Зараз у тунелі' : 'Зараз на мосту') + (inside.name ? ' «' + inside.name + '»' : '') + ', ' + fmtLen(inside.len) : '';
+  var box = $('list'); box.innerHTML = '';
+  r.items.forEach(function (it) {
+    var row = document.createElement('div'); row.className = 'row ' + it.k;
+    var b = document.createElement('b'), s = document.createElement('small'), dt = new Date(it.ts);
+    b.textContent = (it.k === 't' ? 'Тунель' : 'Міст') + (it.name ? ' «' + it.name + '»' : '');
+    s.textContent = fmtLen(it.len) + ' · ' + ('0' + dt.getHours()).slice(-2) + ':' + ('0' + dt.getMinutes()).slice(-2);
+    row.appendChild(b); row.appendChild(s); box.appendChild(row);
+  });
+}
+Geo.on(function (f) {
+  $('st').className = 'stat ' + (ways.length ? 'on' : failAt ? 'err' : 'connecting');
+  $('stTxt').textContent = ways.length ? 'Споруд поруч: ' + ways.length : failAt ? 'Немає даних карти' : 'Завантажую…';
+  if (!loading && Date.now() - failAt > 15000 && (!fetchAt || OSM.hav(fetchAt.lat, fetchAt.lon, f.lat, f.lon) > 1500)) fetchWays(f);
+  check(f); paint();
+});
+Geo.onError(function (m) { $('st').className = 'stat err'; $('stTxt').textContent = m; });
+Geo.start(); paint();
+</script>
+</body>
+</html>

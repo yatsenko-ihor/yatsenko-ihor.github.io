@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Щоденний маршрут — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  .wk { display:grid; grid-template-columns: 70px repeat(7,1fr); gap:3px; font-size:12px; margin-top:10px; }
+  .wk div { padding:6px 2px; text-align:center; background: var(--card); min-height: 30px; }
+  .wk .h { background: transparent; color: var(--dim); } .wk .best { background: var(--ok); color:#06130f; font-weight:700; }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Щоденний маршрут</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main>
+  <div id="list"><div class="msg">Читаю поїздки…</div></div>
+  <p class="note">Поїздки порівнюються, якщо починаються й закінчуються в межах приблизно 500 м від тих самих місць. Потрібно щонайменше три такі поїздки. Дані лише з твоїх записаних поїздок на цьому авто.</p>
+</main>
+<script src="trips.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+var DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+function cell(p) { return Math.round(p[1] / 0.0045) + ':' + Math.round(p[2] / 0.0065); }
+function hh(h) { return (h < 10 ? '0' : '') + h + ':00'; }
+TripDB.all().then(function (all) {
+  var g = {};
+  all.filter(function (t) { return t.end && t.points && t.points.length > 1 && t.end - t.start > 120000 && t.dist > 1000; }).forEach(function (t) {
+    var a = t.points[0], b = t.points[t.points.length - 1], k = cell(a) + '>' + cell(b);
+    (g[k] = g[k] || { a: a, b: b, list: [] }).list.push(t);
+  });
+  var keys = Object.keys(g).filter(function (k) { return g[k].list.length >= 3; }).sort(function (x, y) { return g[y].list.length - g[x].list.length; }).slice(0, 4);
+  var box = $('list'); box.innerHTML = '';
+  $('st').className = 'stat on'; $('stTxt').textContent = 'Поїздок: ' + all.length;
+  if (!keys.length) { box.innerHTML = '<div class="msg">Поки немає маршруту, який ти їздив би щонайменше тричі. Їзди, а я пораджу, коли краще виїжджати.</div>'; return; }
+  keys.forEach(function (k) {
+    var G = g[k], card = document.createElement('div'); card.className = 'card'; card.style.marginBottom = '12px';
+    var durs = G.list.map(function (t) { return (t.end - t.start) / 60000; }), avg = durs.reduce(function (x, y) { return x + y; }, 0) / durs.length;
+    var best = Math.min.apply(null, durs), worst = Math.max.apply(null, durs);
+    var byH = {}; G.list.forEach(function (t) { var d = new Date(t.start), h = d.getHours(); (byH[h] = byH[h] || []).push((t.end - t.start) / 60000); });
+    var hs = Object.keys(byH).map(Number).filter(function (h) { return byH[h].length >= 1; }), meanH = {};
+    hs.forEach(function (h) { meanH[h] = byH[h].reduce(function (x, y) { return x + y; }, 0) / byH[h].length; });
+    var bh = hs.sort(function (x, y) { return meanH[x] - meanH[y]; })[0], wh = hs[hs.length - 1];
+    var km = G.list.reduce(function (s, t) { return s + t.dist; }, 0) / G.list.length / 1000;
+    card.innerHTML = '<div class="cap"></div><div class="note" style="margin:0 0 8px"></div><div id="v"></div>';
+    card.querySelector('.cap').textContent = 'Маршрут ' + (keys.indexOf(k) + 1) + ' · поїздок: ' + G.list.length;
+    card.querySelector('.note').textContent = 'Із ' + G.a[1].toFixed(3) + ', ' + G.a[2].toFixed(3) + ' до ' + G.b[1].toFixed(3) + ', ' + G.b[2].toFixed(3) + '. Приблизно ' + Math.round(km) + ' км. Звичайно ' + Math.round(avg) + ' хв, найшвидше ' + Math.round(best) + ', найповільніше ' + Math.round(worst) + '.';
+    var tip = card.querySelector('#v'); tip.removeAttribute('id');
+    if (hs.length > 1) tip.textContent = 'Найшвидше виходило, коли виїжджав близько ' + hh(bh) + ' (в середньому ' + Math.round(meanH[bh]) + ' хв), найповільніше близько ' + hh(wh) + ' (' + Math.round(meanH[wh]) + ' хв). Різниця ' + Math.round(meanH[wh] - meanH[bh]) + ' хв.';
+    else tip.textContent = 'Усі поїздки були в одну й ту саму годину, для порівняння потрібен інший час виїзду.';
+    tip.style.fontSize = '17px';
+    // тиждень × година для вибраних годин
+    var days = {}; G.list.forEach(function (t) { var d = new Date(t.start), wd = (d.getDay() + 6) % 7; (days[wd] = days[wd] || []).push((t.end - t.start) / 60000); });
+    var row = document.createElement('div'); row.className = 'wk'; row.innerHTML = '<div class="h">Дні</div>';
+    for (var i = 0; i < 7; i++) { var c = document.createElement('div'); c.textContent = days[i] ? DAYS[i] + ' ' + Math.round(days[i].reduce(function (x, y) { return x + y; }, 0) / days[i].length) + ' хв' : DAYS[i] + ' —'; if (days[i] && days[i].reduce(function (x, y) { return x + y; }, 0) / days[i].length <= avg * 0.93) c.className = 'best'; row.appendChild(c); }
+    card.appendChild(row); box.appendChild(card);
+  });
+}, function () { $('list').innerHTML = '<div class="msg">Не вдалося прочитати поїздки.</div>'; });
+
+CarLink.start('commute');
+</script>
+</body>
+</html>

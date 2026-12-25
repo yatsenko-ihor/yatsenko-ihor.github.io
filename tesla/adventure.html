@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Випадкова пригода — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  .opts { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; } .opts .btn { min-height:48px; }
+  .hero { padding: 18px; } .hero h2 { margin: 0 0 6px; font-size: 30px; line-height: 1.15; } .hero .m { color: var(--dim); font-size: 17px; }
+  .arrow { display:inline-block; font-size:42px; line-height:1; }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Випадкова пригода</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main>
+  <div class="cap">Що шукаємо</div>
+  <div class="opts" id="types"></div>
+  <div class="cap">Радіус</div>
+  <div class="opts" id="rads"></div>
+  <div class="bar"><button class="btn main" id="roll" style="min-height:60px;font-size:20px">Знайти пригоду</button></div>
+  <div id="out"></div>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="osm.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+var T = [['view', 'Краєвид', '[tourism=viewpoint]'], ['castle', 'Замок і руїни', '[historic~"^(castle|ruins|fort)$"]'], ['water', 'Озеро й пляж', '[natural~"^(beach)$"],nwr[leisure=swimming_area]'], ['food', 'Де поїсти', '[amenity~"^(restaurant|cafe|biergarten)$"][name]'], ['nature', 'Природа', '[leisure=nature_reserve],nwr[natural=peak][name]'], ['any', 'Що завгодно', '[tourism~"^(viewpoint|attraction|museum)$"][name]']];
+var RS = [5, 15, 30, 60], type = T[0], rad = 15;
+try { var o = JSON.parse(localStorage.getItem('tt-adv')); if (o) { T.forEach(function (t) { if (t[0] === o.t) type = t; }); if (RS.indexOf(o.r) >= 0) rad = o.r; } } catch (e) {}
+function chips(id, list, cur, fn, lab) { var b = $(id); b.innerHTML = ''; list.forEach(function (x) { var e = document.createElement('button'); e.className = 'btn' + (cur(x) ? ' sel' : ''); e.textContent = lab(x); e.onclick = function () { fn(x); try { localStorage.setItem('tt-adv', JSON.stringify({ t: type[0], r: rad })); } catch (er) {} draw(); }; b.appendChild(e); }); }
+function draw() { chips('types', T, function (x) { return x === type; }, function (x) { type = x; }, function (x) { return x[1]; }); chips('rads', RS, function (x) { return x === rad; }, function (x) { rad = x; }, function (x) { return x + ' км'; }); }
+var pool = [], key = '';
+function show(p) {
+  var f = Geo.last(), d = OSM.hav(f.lat, f.lon, p.lat, p.lon), b = OSM.bearing(f.lat, f.lon, p.lat, p.lon);
+  var out = $('out'); out.innerHTML = '<div class="card hero"><span class="arrow">↑</span><h2></h2><div class="m"></div></div>';
+  out.querySelector('.arrow').style.transform = 'rotate(' + Math.round(b - (f.hdg != null && f.spd > 1.5 ? f.hdg : 0)) + 'deg)';
+  out.querySelector('h2').textContent = p.n; out.querySelector('.m').textContent = p.k + ' · ' + Geo.fmtDist(d) + ' по прямій';
+  var bar = document.createElement('div'); bar.className = 'bar'; bar.style.marginTop = '12px';
+  var go = document.createElement('button'); go.className = 'btn main'; go.style.minHeight = '56px'; go.textContent = 'Їдемо: ' + NavSend.label(); go.onclick = function () { NavSend.go({ title: p.n, lat: p.lat, lon: p.lon }); };
+  var nx = document.createElement('button'); nx.className = 'btn'; nx.style.minHeight = '56px'; nx.textContent = 'Інша'; nx.onclick = next;
+  bar.appendChild(go); bar.appendChild(nx); out.appendChild(bar);
+}
+function next() { if (!pool.length) { $('out').innerHTML = '<div class="msg">Варіанти закінчились. Збільш радіус.</div>'; return; } show(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); }
+$('roll').onclick = function () {
+  var f = Geo.last(); if (!f) { $('out').innerHTML = '<div class="msg">Чекаю на GPS…</div>'; return; }
+  $('out').innerHTML = '<div class="msg">Шукаю в радіусі ' + rad + ' км…</div>';
+  var q = '[out:json][timeout:25];(nwr(around:' + rad * 1000 + ',' + f.lat.toFixed(4) + ',' + f.lon.toFixed(4) + ')' + type[2] + ';);out center tags 150;';
+  OSM.q(q, { key: 'adv' + type[0] + rad + f.lat.toFixed(2) + f.lon.toFixed(2), ttl: 900000 }).then(function (j) {
+    pool = (j.elements || []).map(function (e) { var t = e.tags || {}, c = OSM.center(e); if (!c) return null; var n = t.name || (t.tourism === 'viewpoint' ? 'Краєвид без назви' : null); if (!n) return null; return { n: n, k: type[1], lat: c.lat, lon: c.lon }; }).filter(Boolean);
+    if (!pool.length) { $('out').innerHTML = '<div class="msg">У цьому радіусі нічого не знайшлось. Спробуй більший або інший тип.</div>'; return; }
+    next();
+  }).catch(function () { $('out').innerHTML = '<div class="msg">Дані карти недоступні. Спробуй ще раз.</div>'; });
+};
+Geo.on(function (f) { $('st').className = 'stat on'; $('stTxt').textContent = 'GPS ±' + Math.round(f.acc || 0) + ' м'; });
+draw(); Geo.start();
+
+CarLink.start('adventure');
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Зміна водія — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  .who { display:grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap:10px; margin-bottom:12px; }
+  .who .btn { min-height: 90px; flex-direction: column; gap:4px; font-size:20px; }
+  .who .btn small { font-size: 14px; font-weight: 500; opacity: .8; }
+  .who .btn.on { background: var(--accent); color: var(--on-accent); }
+  .alert { background: var(--warn); color:#1a1200; font-weight:700; padding:12px 14px; margin-bottom:12px; font-size:18px; }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Зміна водія</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main>
+  <div id="alert" class="alert" hidden></div>
+  <div class="card"><div class="cap">За кермом</div><div class="big" id="cur">–</div><div class="note" id="curSub"></div></div>
+  <div class="who" id="who" style="margin-top:12px"></div>
+  <div class="bar"><button class="btn" id="stop">Пауза: ніхто не за кермом</button><label style="color:var(--dim);font-size:14px">Порадити зміну через <select id="lim"><option value="60">1 год</option><option value="90">1,5 год</option><option value="120">2 год</option><option value="150">2,5 год</option></select></label></div>
+  <div class="bar"><input type="text" id="nm" placeholder="Ім'я водія" maxlength="20" style="width:180px"><button class="btn" id="addD">Додати водія</button><button class="btn danger" id="rst">Скинути лічильники</button></div>
+  <p class="note">Правило для довгої дороги: перерва щонайменше 15–20 хвилин кожні 2 години. Лічильник працює, поки відкрита ця сторінка, і зберігається між відкриттями.</p>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+var S = { names: ['Я'], cur: null, since: 0, tot: {}, lim: 120 };
+try { var o = JSON.parse(localStorage.getItem('tt-drivers')); if (o && o.names) S = o; } catch (e) {}
+function save() { try { localStorage.setItem('tt-drivers', JSON.stringify(S)); } catch (e) {} }
+function fmt(ms) { var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h + ':' + (m < 10 ? '0' : '') + m + ':' + (s % 60 < 10 ? '0' : '') + s % 60; }
+function run(n) { return (S.tot[n] || 0) + (S.cur === n && S.since ? Date.now() - S.since : 0); }
+function swap(n) { if (S.cur && S.since) S.tot[S.cur] = (S.tot[S.cur] || 0) + Date.now() - S.since; S.cur = n; S.since = n ? Date.now() : 0; save(); paint(); }
+function paint() {
+  var w = $('who'); w.innerHTML = '';
+  S.names.forEach(function (n) { var b = document.createElement('button'); b.className = 'btn' + (S.cur === n ? ' on' : ''); b.innerHTML = '<span></span><small></small>'; b.firstChild.textContent = n; b.lastChild.textContent = 'разом ' + fmt(run(n)); b.dataset.n = n; b.onclick = function () { swap(S.cur === n ? null : n); }; w.appendChild(b); });
+  $('lim').value = String(S.lim);
+  tick();
+}
+function tick() {
+  var cs = S.cur ? Date.now() - S.since : 0;
+  $('cur').textContent = S.cur ? S.cur + ' · ' + fmt(cs) : 'Ніхто';
+  $('curSub').textContent = S.cur ? 'безперервно за кермом' : 'Натисни ім\'я водія, коли хтось сідає за кермо.';
+  var a = $('alert'), over = S.cur && cs >= S.lim * 60000;
+  a.hidden = !over; if (over) { var other = S.names.filter(function (n) { return n !== S.cur; }).sort(function (x, y) { return run(x) - run(y); })[0]; a.textContent = 'Пора на перерву' + (other ? ' або зміна: ' + other + ' їхав найменше' : '') + '. Безперервно вже ' + Math.floor(cs / 60000) + ' хв.'; }
+  Array.prototype.forEach.call($('who').children, function (b) { b.lastChild.textContent = 'разом ' + fmt(run(b.dataset.n)); });
+  $('st').className = 'stat ' + (S.cur ? 'on' : 'connecting'); $('stTxt').textContent = S.cur ? 'їде ' + S.cur : 'пауза';
+}
+$('stop').onclick = function () { swap(null); };
+$('lim').onchange = function () { S.lim = +this.value; save(); };
+$('addD').onclick = function () { var v = $('nm').value.trim(); if (v && S.names.indexOf(v) < 0 && S.names.length < 6) { S.names.push(v); $('nm').value = ''; save(); paint(); } };
+$('rst').onclick = function () { if (this.dataset.s) { S.tot = {}; S.cur = null; S.since = 0; save(); paint(); this.dataset.s = ''; this.textContent = 'Скинути лічильники'; } else { this.dataset.s = 1; this.textContent = 'Точно? Натисни ще раз'; } };
+setInterval(tick, 1000); paint();
+
+CarLink.start('drivers');
+</script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Повітряний хокей — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  main { padding:0; display:flex; flex-direction:column; } #cv { flex:1; width:100%; min-height:0; touch-action:none; display:block; background:#10141c; }
+  #bar { display:flex; gap:10px; padding:8px 12px; align-items:center; } #bar .btn { min-height:44px; } #msg { flex:1; text-align:center; font-size:15px; color:var(--dim); }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Повітряний хокей</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main><canvas id="cv"></canvas><div id="bar"><button class="btn" id="rst">Нова гра</button><div id="msg">Кожен гравець водить свою биту пальцем у своїй половині. До 7 голів.</div></div></main>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+var cv = $('cv'), cx = cv.getContext('2d'), dpr = window.devicePixelRatio || 1, W = 0, H = 0;
+var A = { x: 0, y: 0, vx: 0, vy: 0, r: 0, s: 0 }, B = { x: 0, y: 0, vx: 0, vy: 0, r: 0, s: 0 }, P = { x: 0, y: 0, vx: 0, vy: 0, r: 0 }, over = false, pause = 0, ptr = {}, last = 0;
+function size() { var r = cv.getBoundingClientRect(); cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); W = r.width; H = r.height; reset(false); }
+function reset(full) {
+  A.r = B.r = Math.min(H, W) * 0.085; P.r = A.r * 0.62; A.x = W * 0.12; B.x = W * 0.88; A.y = B.y = H / 2; A.vx = A.vy = B.vx = B.vy = 0;
+  P.x = W / 2; P.y = H / 2; P.vx = P.vy = 0; if (full) { A.s = B.s = 0; over = false; $('msg').textContent = 'Кожен гравець водить свою биту пальцем у своїй половині. До 7 голів.'; } pause = 700;
+}
+function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+cv.addEventListener('pointerdown', function (e) { cv.setPointerCapture(e.pointerId); var p = pos(e); ptr[e.pointerId] = p.x < W / 2 ? A : B; mv(e); });
+cv.addEventListener('pointermove', mv);
+function mv(e) { var m = ptr[e.pointerId]; if (!m) return; var p = pos(e), lo = m === A ? m.r : W / 2 + m.r, hi = m === A ? W / 2 - m.r : W - m.r; m.tx = Math.max(lo, Math.min(hi, p.x)); m.ty = Math.max(m.r, Math.min(H - m.r, p.y)); }
+['pointerup', 'pointercancel'].forEach(function (n) { cv.addEventListener(n, function (e) { delete ptr[e.pointerId]; }); });
+function hit(m, dt) {
+  var dx = P.x - m.x, dy = P.y - m.y, d = Math.hypot(dx, dy), md = m.r + P.r;
+  if (d < md && d > 0) { var nx = dx / d, ny = dy / d; P.x = m.x + nx * md; P.y = m.y + ny * md; var rv = (P.vx - m.vx) * nx + (P.vy - m.vy) * ny; if (rv < 0) { P.vx -= 1.9 * rv * nx; P.vy -= 1.9 * rv * ny; } var sp = Math.hypot(P.vx, P.vy), mx = W * 1.5; if (sp > mx) { P.vx *= mx / sp; P.vy *= mx / sp; } }
+}
+function step(dt) {
+  [A, B].forEach(function (m) { if (m.tx != null) { var ox = m.x, oy = m.y; m.x += (m.tx - m.x) * Math.min(1, dt * 25); m.y += (m.ty - m.y) * Math.min(1, dt * 25); m.vx = (m.x - ox) / dt; m.vy = (m.y - oy) / dt; } });
+  if (pause > 0) { pause -= dt * 1000; return; }
+  P.x += P.vx * dt; P.y += P.vy * dt; P.vx *= 1 - dt * 0.35; P.vy *= 1 - dt * 0.35;
+  hit(A, dt); hit(B, dt);
+  if (P.y < P.r) { P.y = P.r; P.vy = Math.abs(P.vy); } if (P.y > H - P.r) { P.y = H - P.r; P.vy = -Math.abs(P.vy); }
+  var gh = H * 0.36;
+  if (P.x < P.r) { if (Math.abs(P.y - H / 2) < gh / 2) { B.s++; goal('Правий'); } else { P.x = P.r; P.vx = Math.abs(P.vx); } }
+  if (P.x > W - P.r) { if (Math.abs(P.y - H / 2) < gh / 2) { A.s++; goal('Лівий'); } else { P.x = W - P.r; P.vx = -Math.abs(P.vx); } }
+}
+function goal(who) { if (A.s >= 7 || B.s >= 7) { over = true; $('msg').textContent = who + ' гравець виграв! Натисни «Нова гра».'; return; } var from = who; reset(false); P.vx = (who === 'Лівий' ? -1 : 1) * W * 0.2; }
+function draw() {
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.fillStyle = '#10141c'; cx.fillRect(0, 0, W, H);
+  cx.strokeStyle = '#2a3446'; cx.lineWidth = 3; cx.strokeRect(2, 2, W - 4, H - 4); cx.beginPath(); cx.moveTo(W / 2, 0); cx.lineTo(W / 2, H); cx.stroke(); cx.beginPath(); cx.arc(W / 2, H / 2, H * 0.14, 0, 7); cx.stroke();
+  var gh = H * 0.36; cx.fillStyle = '#c4455a'; cx.fillRect(0, H / 2 - gh / 2, 6, gh); cx.fillRect(W - 6, H / 2 - gh / 2, 6, gh);
+  cx.fillStyle = 'rgba(255,255,255,.13)'; cx.font = '800 ' + Math.round(H * 0.4) + 'px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(A.s, W * 0.25, H / 2); cx.fillText(B.s, W * 0.75, H / 2);
+  [[A, '#2fd7c1'], [B, '#e0a83a']].forEach(function (p) { cx.fillStyle = p[1]; cx.beginPath(); cx.arc(p[0].x, p[0].y, p[0].r, 0, 7); cx.fill(); cx.fillStyle = 'rgba(0,0,0,.25)'; cx.beginPath(); cx.arc(p[0].x, p[0].y, p[0].r * 0.5, 0, 7); cx.fill(); });
+  cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(P.x, P.y, P.r, 0, 7); cx.fill();
+}
+function loop(t) { var dt = Math.min(0.03, (t - last) / 1000 || 0); last = t; if (!over) step(dt); draw(); requestAnimationFrame(loop); }
+$('rst').onclick = function () { reset(true); };
+$('st').className = 'stat on'; $('stTxt').textContent = 'для двох'; window.addEventListener('resize', size); size(); requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>

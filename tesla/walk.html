@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Поки заряджається — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  .grp { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; margin:12px 0 6px; }
+  .row .d { width:96px; }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Поки заряджається</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main>
+  <div class="bar"><button class="btn main" id="scan">Що поруч пішки</button><select id="rad"><option value="300">300 м</option><option value="500" selected>500 м</option><option value="800">800 м</option></select><span class="note" id="info" style="margin:0"></span></div>
+  <div id="list"><div class="msg">Постав авто на зарядку й натисни кнопку.</div></div>
+  <p class="note">Час пішки рахується за швидкістю 5 км/год по прямій із запасом 30%. На карті закритого чи тимчасового може не бути.</p>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="osm.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+var G = [
+  ['Поїсти й випити', '[amenity~"^(cafe|restaurant|fast_food|ice_cream|bar|pub)$"]', '☕', 'amenity', /^(cafe|restaurant|fast_food|ice_cream|bar|pub)$/],
+  ['Магазини', '[shop~"^(supermarket|convenience|bakery|kiosk)$"]', '🛒', 'shop', /^(supermarket|convenience|bakery|kiosk)$/],
+  ['Туалети', '[amenity=toilets]', '🚻', 'amenity', /^toilets$/],
+  ['Парки й місця для відпочинку', '[leisure~"^(park|playground|garden)$"]', '🌳', 'leisure', /^(park|playground|garden)$/],
+  ['Краєвиди й визначні місця', '[tourism~"^(viewpoint|attraction|museum|gallery)$"]', '📍', 'tourism', /^(viewpoint|attraction|museum|gallery)$/],
+  ['Аптеки й банкомати', '[amenity~"^(pharmacy|atm)$"]', '💊', 'amenity', /^(pharmacy|atm)$/]
+];
+var NAMES = { cafe: 'кафе', restaurant: 'ресторан', fast_food: 'фастфуд', ice_cream: 'морозиво', bar: 'бар', pub: 'паб', supermarket: 'супермаркет', convenience: 'магазин', bakery: 'пекарня', kiosk: 'кіоск', toilets: 'туалет', park: 'парк', playground: 'майданчик', garden: 'сад', viewpoint: 'краєвид', attraction: 'визначне місце', museum: 'музей', gallery: 'галерея', pharmacy: 'аптека', atm: 'банкомат' };
+function scan() {
+  var f = Geo.last(); if (!f) { $('list').innerHTML = '<div class="msg">Чекаю на GPS…</div>'; return; }
+  var r = +$('rad').value, q = '[out:json][timeout:20];(' + G.map(function (g) { return 'nwr(around:' + r + ',' + f.lat.toFixed(5) + ',' + f.lon.toFixed(5) + ')' + g[1] + ';'; }).join('') + ');out center tags 200;';
+  $('list').innerHTML = '<div class="msg">Шукаю в радіусі ' + r + ' м…</div>'; $('info').textContent = '';
+  OSM.q(q, { key: 'walk' + r + f.lat.toFixed(3) + f.lon.toFixed(3), ttl: 300000 }).then(function (j) {
+    var box = $('list'); box.innerHTML = ''; var total = 0;
+    G.forEach(function (g) {
+      var items = (j.elements || []).map(function (e) {
+        var t = e.tags || {}, c = OSM.center(e), v = t[g[3]]; if (!c || !v || !g[4].test(v)) return null;
+        return { n: t.name || NAMES[v] || v, k: NAMES[v] || v, lat: c.lat, lon: c.lon, d: OSM.hav(f.lat, f.lon, c.lat, c.lon), oh: t.opening_hours };
+      }).filter(Boolean).sort(function (a, b) { return a.d - b.d; }).slice(0, 5);
+      if (!items.length) return; total += items.length;
+      var h = document.createElement('div'); h.className = 'grp'; h.textContent = g[2] + ' ' + g[0]; box.appendChild(h);
+      items.forEach(function (i) {
+        var row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<div class="txt"><b></b><small></small></div><span class="d"></span>';
+        row.querySelector('b').textContent = i.n; row.querySelector('small').textContent = i.k + (i.oh ? ' · ' + String(i.oh).slice(0, 40) : '');
+        row.querySelector('.d').textContent = Geo.fmtDist(i.d) + ' · ' + Math.max(1, Math.round(i.d * 1.3 / 83)) + ' хв';
+        var b = document.createElement('button'); b.className = 'btn'; b.textContent = NavSend.label(); b.onclick = function () { NavSend.go({ title: i.n, lat: i.lat, lon: i.lon }); }; row.appendChild(b); box.appendChild(row);
+      });
+    });
+    if (!total) box.innerHTML = '<div class="msg">У радіусі ' + r + ' м на карті нічого немає. Збільш радіус.</div>';
+    $('info').textContent = 'Знайдено: ' + total;
+  }).catch(function () { $('list').innerHTML = '<div class="msg">Дані карти недоступні. Спробуй ще раз.</div>'; });
+}
+$('scan').onclick = scan;
+Geo.on(function (f) { $('st').className = 'stat on'; $('stTxt').textContent = 'GPS ±' + Math.round(f.acc || 0) + ' м'; });
+Geo.start();
+
+CarLink.start('walk');
+</script>
+</body>
+</html>

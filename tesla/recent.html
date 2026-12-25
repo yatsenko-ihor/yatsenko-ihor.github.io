@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Недавні місця — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 14px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 62px; }
+  .row .txt { flex: 1; min-width: 0; }
+  .row b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .btn { min-height: 44px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Недавні місця</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">З'єднуюсь…</span></span>
+</nav>
+<main>
+  <p class="note" style="margin-top:0">Усе, що ти надсилав на телефон чи в «Координати» з «Гіда», «Де зупинитись», «Зарядок» та інших сторінок.</p>
+  <div id="list"></div>
+  <button class="btn danger" id="clear" style="width:100%;margin-top:8px">Очистити список</button>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var SRC = { 'guide.html': 'Гід', 'stops.html': 'Де зупинитись', 'chargers.html': 'Зарядки', 'marks.html': 'Мітки', 'around.html': 'Що за вікном', 'ahead.html': 'Що попереду', 'walk.html': 'Поки заряджається', 'adventure.html': 'Пригода', 'over.html': 'Перевищення', 'plan.html': 'План', 'sos.html': 'Аварійна картка' };
+function load() { try { return JSON.parse(localStorage.getItem('tt-recent')) || []; } catch (e) { return []; } }
+function paint() {
+  var l = load(), box = $('list'); box.innerHTML = '';
+  if (!l.length) { box.innerHTML = '<div class="msg">Поки порожньо.</div>'; return; }
+  l.forEach(function (p) {
+    var r = document.createElement('div'); r.className = 'row';
+    var t = document.createElement('div'); t.className = 'txt';
+    var b = document.createElement('b'), s = document.createElement('small');
+    b.textContent = p.title || 'Місце';
+    s.textContent = new Date(p.ts).toLocaleString('uk-UA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + (SRC[p.src] ? ' · ' + SRC[p.src] : '') + ' · ' + p.lat.toFixed(4) + ', ' + p.lon.toFixed(4);
+    t.appendChild(b); t.appendChild(s); r.appendChild(t);
+    var go = document.createElement('button'); go.className = 'btn main'; go.textContent = NavSend.label();
+    go.onclick = function () { NavSend.go({ title: p.title, lat: p.lat, lon: p.lon }); setTimeout(paint, 100); };
+    var del = document.createElement('button'); del.className = 'btn danger'; del.textContent = '✕';
+    del.onclick = function () { try { localStorage.setItem('tt-recent', JSON.stringify(load().filter(function (x) { return x.ts !== p.ts; }))); } catch (e) {} paint(); };
+    r.appendChild(go); r.appendChild(del); box.appendChild(r);
+  });
+}
+$('clear').onclick = function () { if (this.dataset.s) { try { localStorage.removeItem('tt-recent'); } catch (e) {} paint(); this.dataset.s = ''; this.textContent = 'Очистити список'; } else { this.dataset.s = 1; this.textContent = 'Точно? Натисни ще раз'; } };
+CarLink.on('status', function (s) { $('st').className = 'stat ' + s; $('stTxt').textContent = CarLink.label(s); });
+CarLink.start('recent'); paint();
+</script>
+</body>
+</html>

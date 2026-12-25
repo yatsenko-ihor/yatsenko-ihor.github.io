@@ -118,7 +118,7 @@ function render() {
       '<div class="t"></div><div class="lab"></div><div class="rain' + (wet ? ' wet' : '') + '"></div><div class="wind"></div>';
     c.querySelector('.when').textContent = d.step.label;
     c.querySelector('.far').textContent = d.dist > 500 ? 'за ' + Geo.fmtDist(d.dist) : (d.step.min ? 'тут само' : '');
-    c.querySelector('.t').textContent = Math.round(d.t) + '°';
+    c.querySelector('.t').textContent = (window.TTPref ? TTPref.temp(d.t) : Math.round(d.t)) + '°';
     c.querySelector('.lab').textContent = ds[1];
     c.querySelector('.rain').textContent = wet ? 'опади ' + d.rain.toFixed(1).replace('.', ',') + ' мм' : 'без опадів';
     c.querySelector('.wind').textContent = d.wind != null ? 'вітер ' + Math.round(d.wind) + ' км/год' : '';

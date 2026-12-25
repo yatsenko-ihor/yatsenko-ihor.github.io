@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Фотобудка — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  main { padding:12px; display:grid; grid-template-columns: 1.4fr 1fr; gap:12px; } 
+  .stage { position:relative; background:#000; min-height:0; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  video, #shot { max-width:100%; max-height:100%; display:block; } video { transform: scaleX(-1); }
+  #cd { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:180px; font-weight:800; color:#fff; text-shadow:0 4px 30px rgba(0,0,0,.7); pointer-events:none; }
+  #fl { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; transition: opacity .5s; }
+  .side { display:flex; flex-direction:column; gap:10px; } .side .btn { min-height:60px; }
+  .frames { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; } .frames .btn { min-height:48px; font-size:14px; padding:0 4px; }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Фотобудка</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main>
+  <div class="stage"><video id="v" autoplay playsinline muted></video><canvas id="shot" hidden></canvas><div id="cd"></div><div id="fl"></div></div>
+  <div class="side">
+    <button class="btn main" id="snap" style="min-height:84px;font-size:22px">Фото за 3 секунди</button>
+    <div class="cap">Рамка</div>
+    <div class="frames" id="frames"></div>
+    <input type="text" id="cap" placeholder="Підпис на фото" maxlength="40" style="width:100%">
+    <button class="btn" id="again" hidden>Ще раз</button>
+    <button class="btn main" id="send" hidden>Надіслати на телефон</button>
+    <div class="note" id="info">Камера вмикається лише на цій сторінці. Фото ніде не зберігається, поки його не надіслано на телефон.</div>
+  </div>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+var v = $('v'), shot = $('shot'), stream = null, frame = 1, jpeg = null;
+var FR = ['Без рамки', 'Поляроїд', 'Подорож'];
+FR.forEach(function (n, i) { var b = document.createElement('button'); b.className = 'btn' + (i === frame ? ' sel' : ''); b.textContent = n; b.onclick = function () { frame = i; Array.prototype.forEach.call($('frames').children, function (x, j) { x.classList.toggle('sel', j === i); }); }; $('frames').appendChild(b); });
+function info(t) { $('info').textContent = t; }
+function start() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { info('Цей браузер не дає доступу до камери.'); return; }
+  navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 }, audio: false }).then(function (s) { stream = s; v.srcObject = s; $('st').className = 'stat on'; $('stTxt').textContent = 'камера працює'; }, function (e) { $('st').className = 'stat err'; $('stTxt').textContent = 'немає камери'; info('Камера недоступна (' + (e && e.name || 'помилка') + '). Дозволь доступ у браузері.'); });
+}
+function p2(n) { return (n < 10 ? '0' : '') + n; }
+function capture() {
+  var w = v.videoWidth || 640, h = v.videoHeight || 360, pad = frame === 1 ? [24, 24, 24, 92] : frame === 2 ? [0, 0, 0, 0] : [0, 0, 0, 0];
+  var cw = w + pad[1] + pad[3], ch = h + pad[0] + pad[2], c = shot, g = c.getContext('2d'); c.width = cw; c.height = ch;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch);
+  g.save(); g.translate(pad[3] + w, pad[0]); g.scale(-1, 1); g.drawImage(v, 0, 0, w, h); g.restore();
+  var d = new Date(), date = p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + '.' + d.getFullYear(), cap = $('cap').value.trim();
+  if (frame === 1) { g.fillStyle = '#222'; g.font = '700 34px system-ui'; g.textAlign = 'center'; g.fillText(cap || 'Tesla', cw / 2, ch - 46); g.fillStyle = '#777'; g.font = '22px system-ui'; g.fillText(date, cw / 2, ch - 16); }
+  else if (frame === 2) { g.strokeStyle = '#2fd7c1'; g.lineWidth = 14; g.strokeRect(7, 7, cw - 14, ch - 14); var grd = g.createLinearGradient(0, ch - 90, 0, ch); grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,.65)'); g.fillStyle = grd; g.fillRect(0, ch - 90, cw, 90); g.fillStyle = '#fff'; g.font = '700 30px system-ui'; g.textAlign = 'left'; g.fillText(cap || 'У дорозі', 24, ch - 38); g.font = '20px system-ui'; g.fillText(date, 24, ch - 14); }
+  jpeg = c.toDataURL('image/jpeg', 0.86); shot.hidden = false; v.hidden = true; $('send').hidden = false; $('again').hidden = false; $('snap').hidden = true;
+  $('fl').style.transition = 'none'; $('fl').style.opacity = 1; setTimeout(function () { $('fl').style.transition = 'opacity .5s'; $('fl').style.opacity = 0; }, 30);
+  info('Готово. Надішли на телефон або зніми ще раз.');
+}
+$('snap').onclick = function () {
+  if (!stream) { start(); return; } var n = 3, b = this; b.disabled = true; $('cd').textContent = n;
+  var iv = setInterval(function () { n--; if (n <= 0) { clearInterval(iv); $('cd').textContent = ''; b.disabled = false; capture(); } else $('cd').textContent = n; }, 1000);
+};
+$('again').onclick = function () { shot.hidden = true; v.hidden = false; $('send').hidden = true; $('again').hidden = true; $('snap').hidden = false; jpeg = null; info('Готовий до наступного фото.'); };
+$('send').onclick = function () {
+  if (!jpeg) return; var d = new Date(), ok = CarLink.sendBig('photo', 'tesla-' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + '.jpg', jpeg);
+  info(ok ? 'Надіслано. Фото з\'явиться в розділі «Фото з авто» на телефоні.' : 'Телефон не підключено. Відкрий «Телефон» у Тулбоксі й відскануй QR.');
+};
+window.addEventListener('pagehide', function () { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); });
+start();
+
+CarLink.start('booth');
+</script>
+</body>
+</html>

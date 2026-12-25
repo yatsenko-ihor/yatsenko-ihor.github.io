@@ -15,6 +15,11 @@
   #why { color: var(--dim); font-size: 14px; margin-top: 4px; }
   #why:empty { display: none; }
   main { padding: 16px; max-width: 560px; margin: 0 auto; }
+  input[type=text] { width: 100%; font: inherit; font-size: 17px; padding: 12px; margin-bottom: 10px; background: var(--card, #1b1e26); color: inherit; border: 1px solid #2f3442; border-radius: 12px; box-sizing: border-box; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 320px; margin: 0 auto 10px; }
+  .pad button, .ab button { min-height: 78px; font-size: 28px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .ab { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 320px; margin: 0 auto; }
   section { margin-bottom: 26px; }
   h2 { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 0 4px 10px; }
   textarea {
@@ -52,17 +57,74 @@
     <div id="places"></div>
   </section>
 
+  <section id="clipSec" hidden>
+    <h2>Буфер з авто</h2>
+    <div id="clips"></div>
+    <button class="btn" id="clipClr" style="margin-top:8px">Очистити</button>
+  </section>
+
   <section>
     <h2>Надіслати в авто</h2>
     <textarea id="txt" placeholder="Текст, адреса або посилання"></textarea>
+    <button class="btn" id="paste">Вставити з буфера телефона</button>
     <button class="btn main" id="send">Надіслати</button>
     <p class="note" id="sendNote"></p>
+  </section>
+
+  <section id="sentSec" hidden>
+    <h2>Надіслано в авто</h2>
+    <div id="sent"></div>
+    <button class="btn" id="sentClr" style="margin-top:8px">Очистити список</button>
+  </section>
+
+  <section>
+    <h2>План поїздки</h2>
+    <textarea id="planTxt" placeholder="Адреси, по одній у рядку"></textarea>
+    <button class="btn main" id="planSend">Надіслати в план авто</button>
+    <p class="note" id="planNote"></p>
+  </section>
+
+  <section>
+    <h2>Пісенник</h2>
+    <input type="text" id="songTitle" placeholder="Назва" maxlength="80">
+    <textarea id="songText" placeholder="Текст. Акорди пиши в квадратних дужках: [Am] слова [G] слова"></textarea>
+    <button class="btn main" id="songSend">Надіслати в пісенник авто</button>
+    <p class="note" id="songNote"></p>
+  </section>
+
+  <section>
+    <h2>Пульт для пасажира</h2>
+    <div class="grid2"><button class="btn" data-rc="goto:radio.html">Радіо</button><button class="btn" data-rc="goto:viz.html">Візуалізація</button><button class="btn" data-rc="goto:board.html">Табло</button><button class="btn" data-rc="home">Тулбокс</button></div>
+    <div class="grid2"><button class="btn" data-rc="prev">◀ Назад</button><button class="btn" data-rc="next">Далі ▶</button><button class="btn" data-rc="toggle">Пуск / стоп (радіо)</button><button class="btn" data-rc="start">Старт (візуалізація)</button></div>
+    <input type="text" id="boardTxt" placeholder="Текст на табло авто" maxlength="200">
+    <button class="btn" id="boardSend">Показати на табло</button>
+    <p class="note" id="rcNote">Сторінку на екрані авто можна змінити, а керування радіо й візуалізацією діє, коли вона там відкрита.</p>
+  </section>
+
+  <section>
+    <h2>Геймпад</h2>
+    <div class="pad"><span></span><button class="btn" data-k="u">▲</button><span></span><button class="btn" data-k="l">◀</button><button class="btn" data-k="d">▼</button><button class="btn" data-k="r">▶</button></div>
+    <div class="ab"><button class="btn main" data-k="a">A</button><button class="btn" data-k="b">B</button></div>
+    <p class="note">Керує грою «Аркада» на екрані авто. Тримай телефон двома руками, кнопки працюють і на дотик, і на утримання.</p>
+  </section>
+
+  <section id="photoSec" hidden>
+    <h2>Фото з авто</h2>
+    <div id="photoBox"></div>
   </section>
 
   <section>
     <h2>Поїздки з авто</h2>
     <button class="btn" id="load">Показати поїздки</button>
     <div id="trips"></div>
+  </section>
+
+  <section id="bkSec">
+    <h2>Резервна копія тулбокса</h2>
+    <div id="bkGot"></div>
+    <input type="file" id="bkFile" accept=".json,application/json" hidden>
+    <button class="btn" id="bkSend">Відновити з файлу копії</button>
+    <p class="note" id="bkNote">Копію створює сторінка «Дані й оновлення» на екрані авто. Тут вона з'явиться кнопкою «Зберегти».</p>
   </section>
 
   <section>
@@ -73,6 +135,7 @@
   </section>
 </main>
 
+<script src="linkify.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="ice.js"></script>
 <script src="diag.js"></script>
@@ -163,13 +226,32 @@ $('direct').onclick = function () {
 };
 
 /* ---------- повідомлення від авто ---------- */
+var bigIn = {};
+function onPart(m) {
+  if (typeof m.id !== 'string' || typeof m.d !== 'string' || !(m.n > 0) || m.n > 400) return;
+  var b = bigIn[m.id] || (bigIn[m.id] = { n: m.n, parts: [], got: 0, k: m.k, name: m.name });
+  if (b.parts[m.i] == null) { b.parts[m.i] = m.d; b.got++; }
+  if (b.got >= b.n) { delete bigIn[m.id]; onData({ t: b.k, name: b.name, data: b.parts.join('') }); }
+}
+function sendBig(kind, name, str) {
+  var id = Date.now() + '-' + Math.random().toString(36).slice(2, 7), size = 30000, n = Math.max(1, Math.ceil(str.length / size));
+  if (!alive || n > 400) return false;
+  for (var i = 0; i < n; i++) conn.send({ t: 'part', id: id, k: kind, name: name, i: i, n: n, d: str.slice(i * size, (i + 1) * size) });
+  return true;
+}
 function onData(m) {
   if (!m || typeof m !== 'object') return;
-  if (m.t === 'hello') carPage = m.page;
-  else if (m.t === 'ack') { $('sendNote').textContent = 'Надіслано ✓'; $('txt').value = ''; }
+  if (m.t === 'part') onPart(m);
+  else if (m.t === 'backup') gotBackup(m);
+  else if (m.t === 'hello') carPage = m.page;
+  else if (m.t === 'ack') { $('sendNote').textContent = 'Надіслано ✓'; addSent('text', pendingText); pendingText = ''; $('txt').value = ''; }
   else if (m.t === 'trips') renderTrips(m.list || []);
   else if (m.t === 'gpx') gotGpx(m);
   else if (m.t === 'place') gotPlace(m);
+  else if (m.t === 'clip') gotClip(m);
+  else if (m.t === 'plan-ok') { $('planNote').textContent = 'Надіслано: ' + m.n + ' ✓'; addSent('plan', pendingPlan.join('\n')); pendingPlan = []; $('planTxt').value = ''; }
+  else if (m.t === 'song-ok') { $('songNote').textContent = 'Надіслано ✓'; addSent('song', pendingSong); pendingSong = ''; $('songTitle').value = ''; $('songText').value = ''; }
+  else if (m.t === 'photo' && typeof m.data === 'string' && /^data:image\/jpeg;base64,/.test(m.data)) gotPhoto(m);
 }
 
 /* ---------- місця, надіслані з авто ---------- */
@@ -198,6 +280,107 @@ function gotPlace(m) {
   window.scrollTo(0, 0);
   if (alive) conn.send({ t: 'place-ok', title: m.title });
 }
+function gotBackup(m) {
+  var box = $('bkGot'); box.innerHTML = '';
+  var a = document.createElement('a'); a.className = 'btn main'; a.style.marginBottom = '10px'; a.textContent = 'Зберегти копію (' + Math.round(m.data.length / 1024) + ' КБ)';
+  a.href = URL.createObjectURL(new Blob([m.data], { type: 'application/json' }));
+  a.download = String(m.name || 'tesla-toolbox.json').replace(/[^\w.\-]/g, '_');
+  box.appendChild(a);
+  $('bkNote').textContent = 'Копія отримана. Збережи її у файли телефона.';
+  a.scrollIntoView({ block: 'center' });
+}
+$('bkSend').onclick = function () { $('bkFile').click(); };
+$('bkFile').onchange = function () {
+  var f = this.files && this.files[0];
+  if (!f) return;
+  if (!say('Спершу дочекайся з\'єднання з авто.')) return;
+  var r = new FileReader();
+  r.onload = function () {
+    var ok = sendBig('restore', f.name, String(r.result));
+    $('bkNote').textContent = ok ? 'Надіслано в авто. Відкрий там «Дані й оновлення» і натисни «Відновити».' : 'Файл завеликий для передачі.';
+  };
+  r.readAsText(f);
+};
+
+/* ---------- план, пісні, пульт, геймпад, фото ---------- */
+$('planSend').onclick = function () {
+  var l = $('planTxt').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 30);
+  if (!l.length) return; if (!say('Спершу дочекайся з\'єднання з авто.')) return;
+  pendingPlan = l; conn.send({ t: 'plan', list: l }); $('planNote').textContent = 'Надсилаю…';
+};
+$('songSend').onclick = function () {
+  var t = $('songTitle').value.trim(), x = $('songText').value;
+  if (!x.trim()) return; if (!say('Спершу дочекайся з\'єднання з авто.')) return;
+  if (x.length > 40000) { $('songNote').textContent = 'Текст задовгий.'; return; }
+  pendingSong = (t || 'Без назви'); conn.send({ t: 'song', title: t || 'Без назви', text: x }); $('songNote').textContent = 'Надсилаю…';
+};
+Array.prototype.forEach.call(document.querySelectorAll('[data-rc]'), function (b) {
+  b.onclick = function () {
+    if (!say('Спершу дочекайся з\'єднання з авто.')) return;
+    var v = b.dataset.rc, p = v.split(':');
+    conn.send(p[0] === 'goto' ? { t: 'rc', cmd: 'goto', page: p[1] } : { t: 'rc', cmd: p[0] });
+  };
+});
+$('boardSend').onclick = function () { var v = $('boardTxt').value.trim(); if (!v || !say('Спершу дочекайся з\'єднання з авто.')) return; conn.send({ t: 'rc', cmd: 'goto', page: 'board.html' }); setTimeout(function () { if (alive) conn.send({ t: 'rc', cmd: 'text', v: v }); }, 1800); };
+Array.prototype.forEach.call(document.querySelectorAll('[data-k]'), function (b) {
+  var k = b.dataset.k, down = false;
+  function send(d) { if (alive) conn.send({ t: 'pad', k: k, d: d }); }
+  b.addEventListener('pointerdown', function (e) { e.preventDefault(); if (down) return; down = true; send(1); if (navigator.vibrate) navigator.vibrate(8); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { b.addEventListener(ev, function () { if (down) { down = false; send(0); } }); });
+  b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+});
+function gotPhoto(m) {
+  $('photoSec').hidden = false; var box = $('photoBox'); box.innerHTML = '';
+  var img = document.createElement('img'); img.style.cssText = 'width:100%;border-radius:12px;margin-bottom:10px'; img.src = m.data; box.appendChild(img);
+  var a = document.createElement('a'); a.className = 'btn main'; a.textContent = 'Зберегти фото'; a.href = m.data; a.download = String(m.name || 'tesla-photo.jpg').replace(/[^\w.\-]/g, '_'); box.appendChild(a);
+  a.scrollIntoView({ block: 'center' });
+}
+
+/* ---------- історія надісланого ---------- */
+var SENT = [], pendingText = '', pendingPlan = [], pendingSong = '';
+try { SENT = JSON.parse(localStorage.getItem('tt-sent')) || []; } catch (e) {}
+function p2s(n) { return (n < 10 ? '0' : '') + n; }
+function paintSent() {
+  var box = $('sent'); box.innerHTML = ''; $('sentSec').hidden = !SENT.length;
+  SENT.forEach(function (it) {
+    var d = document.createElement('div'); d.className = 'trip'; d.style.cssText = 'display:block;word-break:break-word';
+    var h = document.createElement('small'); var t = new Date(it.id); h.style.color = 'var(--dim)'; h.textContent = { text: 'Текст', plan: 'План', song: 'Пісня' }[it.k] + ' · ' + p2s(t.getHours()) + ':' + p2s(t.getMinutes()) + ' · ' + t.getDate() + '.' + p2s(t.getMonth() + 1);
+    var b = document.createElement('div'); b.style.cssText = 'margin-top:4px;white-space:pre-wrap;font-size:16px'; Linkify.into(b, it.v);
+    d.appendChild(h); d.appendChild(b); box.appendChild(d);
+  });
+}
+function addSent(k, v) { if (!v) return; SENT.unshift({ id: Date.now(), k: k, v: String(v).slice(0, 2000) }); SENT = SENT.slice(0, 30); try { localStorage.setItem('tt-sent', JSON.stringify(SENT)); } catch (e) {} paintSent(); }
+$('sentClr').onclick = function () { SENT = []; try { localStorage.removeItem('tt-sent'); } catch (e) {} paintSent(); };
+paintSent();
+
+/* ---------- буфер із авто ---------- */
+var CLIPS = [];
+try { CLIPS = JSON.parse(localStorage.getItem('tt-clips')) || []; } catch (e) {}
+function paintClips() {
+  var box = $('clips'); box.innerHTML = ''; $('clipSec').hidden = !CLIPS.length;
+  CLIPS.forEach(function (it) {
+    var d = document.createElement('div'); d.className = 'trip'; d.style.cssText = 'display:block;word-break:break-word';
+    var h = document.createElement('small'); var t = new Date(it.id); h.style.color = 'var(--dim)'; h.textContent = p2s(t.getHours()) + ':' + p2s(t.getMinutes()) + ' · ' + t.getDate() + '.' + p2s(t.getMonth() + 1);
+    var b = document.createElement('div'); b.style.cssText = 'margin:4px 0 8px;white-space:pre-wrap;font-size:16px'; Linkify.into(b, it.v);
+    var c = document.createElement('button'); c.className = 'btn'; c.textContent = 'Копіювати';
+    c.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(it.v) : Promise.reject()).then(function () { c.textContent = 'Скопійовано ✓'; }, function () { c.textContent = 'Не вдалося'; }); setTimeout(function () { c.textContent = 'Копіювати'; }, 2000); };
+    d.appendChild(h); d.appendChild(b); d.appendChild(c); box.appendChild(d);
+  });
+}
+function gotClip(m) {
+  if (typeof m.v !== 'string' || !m.v.trim()) return;
+  CLIPS.unshift({ id: Date.now(), v: m.v.slice(0, 5000) }); CLIPS = CLIPS.slice(0, 10);
+  try { localStorage.setItem('tt-clips', JSON.stringify(CLIPS)); } catch (e) {}
+  paintClips(); window.scrollTo(0, 0);
+  if (alive) conn.send({ t: 'clip-ok' });
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(m.v.slice(0, 5000)).catch(function () {});
+}
+$('clipClr').onclick = function () { CLIPS = []; try { localStorage.removeItem('tt-clips'); } catch (e) {} paintClips(); };
+$('paste').onclick = function () {
+  if (!navigator.clipboard || !navigator.clipboard.readText) { $('sendNote').textContent = 'Телефон не дозволяє читати буфер. Встав текст у поле.'; return; }
+  navigator.clipboard.readText().then(function (t) { $('txt').value = String(t).slice(0, 5000); $('sendNote').textContent = t ? 'Вставлено, залишилось надіслати.' : 'У буфері порожньо.'; }, function () { $('sendNote').textContent = 'Немає дозволу на буфер. Встав текст у поле.'; });
+};
+paintClips();
 function say(why) { if (!alive) { $('why').textContent = why; return false; } return true; }
 
 $('send').onclick = function () {
@@ -205,7 +388,7 @@ $('send').onclick = function () {
   if (!v) return;
   if (!say('Спершу дочекайся з\'єднання з авто.')) return;
   $('sendNote').textContent = 'Надсилаю…';
-  conn.send({ t: 'text', v: v });
+  pendingText = v; conn.send({ t: 'text', v: v });
 };
 
 /* ---------- поїздки ---------- */

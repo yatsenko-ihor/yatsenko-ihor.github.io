@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Їду додому — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 12px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 8px 12px; margin-bottom: 8px; min-height: 60px; }
+  .row .txt { flex: 1; min-width: 0; } .row b { display: block; font-size: 16px; } .row small { color: var(--dim); font-size: 13px; display: block; }
+  .row .d { font-variant-numeric: tabular-nums; font-weight: 700; flex: none; text-align: right; }
+  .row .btn { min-height: 42px; padding: 0 12px; font-size: 14px; flex: none; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar .btn { min-height: 44px; }
+  input[type=text], input[type=number], textarea, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 17px; height: 46px; min-width: 0; }
+  textarea { height: 90px; padding: 8px 12px; width: 100%; }
+  .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  .f { display:grid; gap:6px; margin-bottom:12px; } .f label { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; } .f input, .f textarea { width:100%; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
+  .go { min-height: 96px; font-size: 24px; width:100%; }
+  @media (max-width:700px){ .two{grid-template-columns:1fr;} }
+
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Їду додому</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+
+<main><div class="two">
+  <div>
+    <button class="btn main go" id="send">Надіслати: їду додому</button>
+    <button class="btn" id="leave" style="width:100%;margin-top:10px;min-height:56px">Надіслати: виїжджаю</button>
+    <p class="note" id="status" style="margin-top:10px"></p>
+    <div class="card" style="margin-top:10px"><div class="cap">Прибуття</div><div id="eta" class="note" style="margin:0">Дім ще не задано.</div></div>
+  </div>
+  <div class="card">
+    <div class="cap">Налаштування</div>
+    <div class="f"><label>Адреса дому</label><button class="btn" id="setHome">Запам'ятати поточне місце як дім</button><div class="note" id="homeAt" style="margin:0"></div></div>
+    <div class="f"><label>Адреса виклику (webhook). {text} замінюється на повідомлення</label><input type="text" id="url" placeholder="https://api.telegram.org/bot…/sendMessage?chat_id=…&text={text}" autocomplete="off"></div>
+    <div class="f"><label>Повідомлення. Можна {eta} (година прибуття), {min} (хвилин), {link} (місце на карті)</label><textarea id="tpl"></textarea></div>
+    <button class="btn main" id="save">Зберегти</button>
+    <p class="note">Адреса виклику може містити токен бота. Вона лежить лише в цьому браузері й не потрапляє в резервну копію без позначки «З ключами». Не показуй цей екран при пасажирах. Запит надходить у твій сервіс прямо з авто, без проміжного сервера.</p>
+  </div>
+</div></main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+var S = { url: '', tpl: 'Їду додому, буду близько {eta} (через {min} хв). Зараз тут: {link}', leave: 'Виїжджаю. Буду близько {eta}.', home: null };
+try { var o = JSON.parse(localStorage.getItem('tt-homecall')); if (o) for (var k in o) S[k] = o[k]; } catch (e) {}
+function save() { try { localStorage.setItem('tt-homecall', JSON.stringify(S)); } catch (e) {} }
+var minutes = null;
+function p2(n) { return (n < 10 ? '0' : '') + n; }
+function paintHome() { $('homeAt').textContent = S.home ? 'Дім: ' + S.home.lat.toFixed(4) + ', ' + S.home.lon.toFixed(4) : 'Дім не задано.'; }
+function estimate() {
+  var f = Geo.last(); if (!f || !S.home) return Promise.resolve(null);
+  return fetch('https://router.project-osrm.org/route/v1/driving/' + f.lon.toFixed(5) + ',' + f.lat.toFixed(5) + ';' + S.home.lon.toFixed(5) + ',' + S.home.lat.toFixed(5) + '?overview=false')
+    .then(function (r) { return r.json(); }).then(function (j) { return j.routes && j.routes[0] ? j.routes[0].duration / 60 : null; })
+    .catch(function () { var d = Geo.hav(f.lat, f.lon, S.home.lat, S.home.lon) * 1.3 / 1000; return d / 70 * 60; });
+}
+function refresh() { estimate().then(function (m) { minutes = m; if (m == null) { $('eta').textContent = S.home ? 'Чекаю на GPS…' : 'Дім ще не задано.'; return; } var t = new Date(Date.now() + m * 60000); $('eta').textContent = 'Близько ' + p2(t.getHours()) + ':' + p2(t.getMinutes()) + ' (через ' + Math.round(m) + ' хв)'; }); }
+function fill(tpl) {
+  var f = Geo.last(), t = new Date(Date.now() + (minutes || 0) * 60000);
+  return tpl.replace(/\{eta\}/g, p2(t.getHours()) + ':' + p2(t.getMinutes())).replace(/\{min\}/g, String(Math.round(minutes || 0)))
+    .replace(/\{link\}/g, f ? 'https://maps.google.com/?q=' + f.lat.toFixed(5) + ',' + f.lon.toFixed(5) : '');
+}
+function fire(tpl) {
+  if (!/^https:\/\//.test(S.url)) { $('status').textContent = 'Спершу вкажи адресу виклику (https://…) у налаштуваннях.'; return; }
+  var text = fill(tpl), url = S.url.replace('{text}', encodeURIComponent(text));
+  if (S.url.indexOf('{text}') < 0) { $('status').textContent = 'В адресі немає {text}.'; return; }
+  $('status').textContent = 'Надсилаю…';
+  fetch(url, { mode: 'no-cors' }).then(function () { $('status').textContent = 'Запит відправлено о ' + new Date().toTimeString().slice(0, 5) + '. Це відомо лише з боку авто: відповіді сервісу тут не видно.'; }, function () { $('status').textContent = 'Не вдалося відправити (немає мережі?).'; });
+}
+$('send').onclick = function () { estimate().then(function (m) { minutes = m; fire(S.tpl); }); };
+$('leave').onclick = function () { estimate().then(function (m) { minutes = m; fire(S.leave || S.tpl); }); };
+$('setHome').onclick = function () { var f = Geo.last(); if (!f) return; S.home = { lat: f.lat, lon: f.lon }; save(); paintHome(); refresh(); };
+$('save').onclick = function () { S.url = $('url').value.trim(); S.tpl = $('tpl').value || S.tpl; save(); $('status').textContent = 'Збережено.'; };
+$('url').value = S.url; $('tpl').value = S.tpl; paintHome();
+Geo.on(function (f) { $('st').className = 'stat on'; $('stTxt').textContent = 'GPS ±' + Math.round(f.acc || 0) + ' м'; });
+Geo.start(); var rt = setInterval(refresh, 60000); setTimeout(refresh, 2500);
+
+CarLink.start('home');
+</script>
+</body>
+</html>

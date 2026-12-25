@@ -35,6 +35,28 @@
   }
   h2 { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 16px 4px 8px; }
   h2:first-child { margin-top: 0; }
+  #q { width: 100%; height: 52px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 16px; font-size: 18px; margin-bottom: 4px; -webkit-user-select: text; user-select: text; }
+  #q:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+  .hid { display: none !important; }
+  body.editing .app.hid { display: flex !important; opacity: .38; }
+  .app .ctl { position: absolute; left: 4px; right: 4px; bottom: 4px; display: none; gap: 4px; }
+  body.editing .app .ctl { display: flex; }
+  .app .ctl b { flex: 1; height: 30px; border-radius: 8px; background: var(--btn); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .bar2 { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .bar2 .btn { min-height: 44px; }
+  body.editing #edit { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  #drvgrid { display: none; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  body.driver #drvgrid { display: grid; }
+  #drvgrid .app { min-height: 150px; font-size: 20px; }
+  #drvgrid .app svg { width: 52px; height: 52px; }
+  body.driver main > *:not(#drvgrid):not(.bar2):not(#drvHead) { display: none !important; }
+  body.driver #edit { display: none; }
+  #drvHead { display: none; margin: 0 4px 10px; color: var(--dim); font-size: 15px; }
+  body.driver #drvHead { display: block; }
+  #drv.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .app .ctl b.star.on { background: var(--accent); color: var(--on-accent); }
+  .app.drvsel { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .section-off { display: none !important; }
   #clock { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 6px; }
 </style>
 </head>
@@ -45,6 +67,11 @@
   <span id="clock"></span>
 </nav>
 <main>
+  <div id="drvHead">Режим водія: лише шість головних плиток. Кнопка внизу повертає все.</div>
+  <div class="grid" id="drvgrid" data-fixed></div>
+  <input id="q" type="search" placeholder="Знайти застосунок…" autocomplete="off">
+  <div id="quick"></div>
+  <div id="msg0" class="note" hidden>Нічого не знайдено</div>
   <h2>Їзда</h2>
   <div class="grid">
     <a class="app" href="drive.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.3"/></svg><span>Панель</span></a>
@@ -55,11 +82,38 @@
     <a class="app" href="weather.html"><svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/></svg><span>Погода по дорозі</span></a>
     <a class="app" href="rain.html"><svg viewBox="0 0 24 24"><path d="M7 14h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 7.5 3.3 3.3 0 0 0 7 14z"/><path d="M8.5 17.5l-1 3M12.5 17.5l-1 3M16.5 17.5l-1 3"/></svg><span>Радар дощу</span></a>
     <a class="app" href="chargers.html"><svg viewBox="0 0 24 24"><path d="M13 2.5L5.5 13.5h6l-1 8 7.5-11h-6z"/></svg><span>Зарядки поруч</span></a>
-    <a class="app" href="plan.html"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></svg><span>Планувальник</span></a>
+    <a class="app" href="chargeplan.html"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></svg><span>Планувальник зарядок</span></a>
     <a class="app" href="autobahn.html"><svg viewBox="0 0 24 24"><path d="M8 3L5 21M16 3l3 18M12 4v3M12 10.5v3M12 17v3"/></svg><span>Автобан</span></a>
+    <a class="app" href="stops.html"><svg viewBox="0 0 24 24"><path d="M6 21V4M6 5h9a3 3 0 0 1 0 6H6"/><path d="M15 15v6M18 13v8M12 17v4"/></svg><span>Де зупинитись</span></a>
+    <a class="app" href="country.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Країна</span></a>
+    <a class="app" href="eco.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19c3-5 6-8 10-10"/></svg><span>Тренер економії</span></a>
     <a class="app" href="zones.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Геозони</span></a>
+    <a class="app" href="panel.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg><span>Конструктор панелі</span></a>
   </div>
-
+  <h2>Дорога й місця</h2>
+  <div class="grid">
+    <a class="app" href="ahead.html"><svg viewBox="0 0 24 24"><path d="M12 21V8M7 12l5-5 5 5"/><path d="M5 21l3-6M19 21l-3-6"/></svg><span>Що попереду</span></a>
+    <a class="app" href="around.html"><svg viewBox="0 0 24 24"><path d="M2 19l7-11 4 6 3-4 6 9z"/></svg><span>Що за вікном</span></a>
+    <a class="app" href="wind.html"><svg viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-3-3"/><path d="M3 14h16a3 3 0 1 1-3 3"/><path d="M3 19h7"/></svg><span>Вітер</span></a>
+    <a class="app" href="routes.html"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.8"/><circle cx="19" cy="5" r="1.8"/><path d="M6.5 17.5C8 9 14 14 17.5 6.5"/><path d="M7 19.5c8 1 10-6 12-12"/></svg><span>Порівняння маршрутів</span></a>
+    <a class="app" href="plan.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><span>План поїздки</span></a>
+    <a class="app" href="marks.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10z"/><path d="M12 8v6M9 11h6"/></svg><span>Мітки</span></a>
+    <a class="app" href="recent.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span>Недавні місця</span></a>
+    <a class="app" href="walk.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="1.8"/><path d="M12 7.5l-1 5 3 3v5M11 12.5l-3 2M13.5 9l3 3"/></svg><span>Поки заряджається</span></a>
+    <a class="app" href="adventure.html"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/><circle cx="12" cy="12" r="1"/></svg><span>Випадкова пригода</span></a>
+    <a class="app" href="map.html"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span>Карта</span></a>
+    <a class="app" href="prefetch.html"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5"/><path d="M4 20h16"/></svg><span>Завантаження наперед</span></a>
+    <a class="app" href="commute.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M3 4v4h4"/></svg><span>Щоденний маршрут</span></a>
+    <a class="app" href="over.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><span>Перевищення</span></a>
+    <a class="app" href="bridges.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M2 17h20"/><path d="M4 17c0-6 4-9 8-9s8 3 8 9"/><path d="M8 17v-6M12 17V8M16 17v-6"/></svg><span>Мости й тунелі</span></a>
+    <a class="app" href="drivers.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.5 10h5.5M15 10h5.5M12 14.2V21"/></svg><span>Зміна водія</span></a>
+  </div>
+  <h2>Безпека</h2>
+  <div class="grid">
+    <a class="app" href="sos.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M12 3l9 4v5c0 5-4 8-9 9-5-1-9-4-9-9V7z"/><path d="M12 8v5M12 16v.5"/></svg><span>Аварійна картка</span></a>
+    <a class="app" href="signs.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M12 2.5l9.5 9.5-9.5 9.5L2.5 12z"/><path d="M9 14v-3a3 3 0 0 1 6 0"/></svg><span>Чужі знаки</span></a>
+    <a class="app" href="plates.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="2"/><path d="M6 12h3M11 12h7"/></svg><span>Номери</span></a>
+  </div>
   <h2>Стоянка і зарядка</h2>
   <div class="grid">
     <a class="app" href="radio.html"><svg viewBox="0 0 24 24"><rect x="3" y="8.5" width="18" height="12" rx="2.5"/><path d="M7 8.5l9-5.5"/><circle cx="8.5" cy="14.5" r="2.6"/><path d="M14.5 13h3.5M14.5 16h3.5"/></svg><span>Радіо</span></a>
@@ -67,36 +121,42 @@
     <a class="app" href="park.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M9.5 17V7.5h3.3a3 3 0 0 1 0 6H9.5"/></svg><span>Паркування</span></a>
     <a class="app" href="viz.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M5 20v-6M9.7 20V8M14.3 20V4M19 20v-9"/></svg><span>Візуалізатор</span></a>
   </div>
-
   <h2>Пасажири</h2>
   <div class="grid">
     <a class="app" href="arrive.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4.5h12l-2.8 3.8L17 12H5"/></svg><span>Скоро приїдемо</span></a>
     <a class="app" href="ttt.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M9 3.5v17M15 3.5v17M3.5 9h17M3.5 15h17"/></svg><span>Хрестики-нулики</span></a>
     <a class="app" href="planes.html"><svg viewBox="0 0 24 24"><path d="M12 2.5c.9 0 1.5 1 1.5 2.5v4l7 4.5v2l-7-2.2V18l2.2 1.8V21.5L12 20.5l-3.7 1v-1.7L10.5 18v-4.7l-7 2.2v-2l7-4.5V5c0-1.5.6-2.5 1.5-2.5z"/></svg><span>Літаки</span></a>
+    <a class="app" href="arcade.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="15.5" cy="11.5" r=".9"/><circle cx="18" cy="13.5" r=".9"/></svg><span>Ігри</span></a>
+    <a class="app" href="hockey.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><circle cx="12" cy="12" r="2.5"/></svg><span>Повітряний хокей</span></a>
+    <a class="app" href="reaction.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M13 6l-4 7h4l-1 5 4-7h-4z"/></svg><span>Тест реакції</span></a>
+    <a class="app" href="booth.html"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/></svg><span>Фотобудка</span></a>
+    <a class="app" href="songs.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span>Пісенник</span></a>
   </div>
-
   <h2>Зв'язок</h2>
   <div class="grid">
     <a class="app" href="link.html"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg><span>Телефон</span></a>
     <a class="app" href="share.html"><svg viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg><span>Спільна локація</span></a>
     <a class="app" href="convoy.html"><svg viewBox="0 0 24 24"><rect x="2.5" y="12.5" width="8" height="5" rx="1.5"/><rect x="13.5" y="6.5" width="8" height="5" rx="1.5"/><path d="M11.5 15h2.5v-3"/><circle cx="4.8" cy="18.3" r=".9"/><circle cx="8.2" cy="18.3" r=".9"/><circle cx="15.8" cy="12.3" r=".9"/><circle cx="19.2" cy="12.3" r=".9"/></svg><span>Колона</span></a>
+    <a class="app" href="home.html"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span>Їду додому</span></a>
   </div>
-
   <h2>Налаштування</h2>
   <div class="grid">
-    <a class="app" href="look.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg><span>Вигляд</span></a>
+    <a class="app" href="look.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg><span>Вигляд</span></a>
+    <a class="app" href="data.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>Дані й оновлення</span></a>
+    <a class="app" href="profiles.html"><i class="ofl" role="img" aria-label="Працює без інтернету"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg></i><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg><span>Профілі</span></a>
+    <a class="app" href="status.html"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.5 7.5-8 9-4.5-1.5-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Стан сервісів</span></a>
     <a class="app" href="../tesla-lab.html"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-7 4 14 2.5-7h5"/></svg><span>Діагностика</span></a>
   </div>
-
   <h2>Далі в черзі</h2>
-  <div class="grid">
+  <div class="grid" data-fixed>
     <div class="app soon"><em>скоро</em><svg viewBox="0 0 24 24"><path d="M4 16v-3l2-5.5a2 2 0 0 1 1.9-1.4h8.2A2 2 0 0 1 18 7.5l2 5.5v3"/><path d="M3.5 13h17v4.5h-17z"/><circle cx="7.5" cy="17.5" r="1.4"/><circle cx="16.5" cy="17.5" r="1.4"/></svg><span>Дані авто</span></div>
     <div class="app soon"><em>скоро</em><svg viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="12" height="11" rx="2"/><path d="M14.5 10.5l7-4v11l-7-4z"/></svg><span>Відеодзвінок</span></div>
     <div class="app soon"><em>скоро</em><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Таймлапс</span></div>
-    <div class="app soon"><em>скоро</em><svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="15.5" cy="11.5" r=".9"/><circle cx="18" cy="13.5" r=".9"/></svg><span>Ігри</span></div>
     <div class="app soon"><em>скоро</em><svg viewBox="0 0 24 24"><path d="M12 21v-9"/><rect x="8" y="3" width="8" height="6" rx="1"/><path d="M7 9h10v2a5 5 0 0 1-10 0z"/><path d="M10.5 5.5v1M13.5 5.5v1"/></svg><span>USB-залізо</span></div>
   </div>
+
   <div class="legend"><svg viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-2.2-1.6"/><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M22 8.8a15 15 0 0 0-11.3-3.9"/><path d="M12 20h.01"/></svg><span>працює без інтернету (після першого відкриття тулбокса з мережею)</span></div>
+  <div class="bar2"><button class="btn" id="edit">Змінити</button><button class="btn" id="drv">Режим водія</button><span class="note" id="editNote" hidden>Стрілки міняють місце плитки, хрестик ховає її. Приховані плитки видно лише тут.</span></div>
 </main>
 
 <script src="trips.js"></script>
@@ -105,6 +165,184 @@
 <script src="car-link.js"></script>
 <script>
 'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var HOME = { order: [], hidden: [] };
+try { var h0 = JSON.parse(localStorage.getItem('tt-home')); if (h0) { HOME.order = h0.order || []; HOME.hidden = h0.hidden || []; HOME.drv = !!h0.drv; HOME.drvTiles = Array.isArray(h0.drvTiles) ? h0.drvTiles.filter(function (x) { return /^[a-z0-9-]+\.html$/.test(x); }) : []; } } catch (e) {}
+function saveHome() { try { localStorage.setItem('tt-home', JSON.stringify(HOME)); } catch (e) {} }
+function grids() { return Array.prototype.slice.call(document.querySelectorAll('main > .grid:not([data-fixed])')); }
+var TILES = 'main > .grid:not([data-fixed]) .app';
+function hrefOf(a) { return a.getAttribute('href'); }
+function applyOrder() {
+  grids().forEach(function (g) {
+    var kids = Array.prototype.slice.call(g.children);
+    kids.forEach(function (k, i) { k._i = i; });
+    kids.sort(function (a, b) {
+      var ia = HOME.order.indexOf(hrefOf(a)), ib = HOME.order.indexOf(hrefOf(b));
+      if (ia < 0) ia = 1e4 + a._i; if (ib < 0) ib = 1e4 + b._i;
+      return ia - ib;
+    });
+    kids.forEach(function (k) { g.appendChild(k); });
+  });
+}
+function applyHidden() {
+  Array.prototype.forEach.call(document.querySelectorAll(TILES), function (a) { a.classList.toggle('hid', HOME.hidden.indexOf(hrefOf(a)) >= 0); });
+}
+function tr(s) { return window.TTTr ? TTTr(s) : s; }
+function tileName(a) { var sp = a.querySelector('span:last-child'); return sp ? sp.textContent : ''; }
+function quick() {
+  var box = $('quick'); box.innerHTML = '';
+  var u = {}; try { u = JSON.parse(localStorage.getItem('tt-usage')) || {}; } catch (e) {}
+  var byHref = {};
+  Array.prototype.forEach.call(document.querySelectorAll(TILES), function (a) { if (!a.classList.contains('hid')) byHref[hrefOf(a)] = a; });
+  var keys = Object.keys(u).filter(function (k) { return byHref[k]; });
+  function row(title, list) {
+    if (!list.length) return;
+    var h = document.createElement('h2'); h.textContent = tr(title); box.appendChild(h);
+    var g = document.createElement('div'); g.className = 'grid';
+    list.forEach(function (k) { var c = byHref[k].cloneNode(true); var ctl = c.querySelector('.ctl'); if (ctl) ctl.remove(); g.appendChild(c); });
+    box.appendChild(g);
+  }
+  row('Останні', keys.slice().sort(function (a, b) { return (u[b].last || 0) - (u[a].last || 0); }).slice(0, 4));
+  row('Найчастіші', keys.filter(function (k) { return (u[k].n || 0) >= 2; }).sort(function (a, b) { return (u[b].n || 0) - (u[a].n || 0); }).slice(0, 4));
+}
+var editing = false;
+function addCtl() {
+  Array.prototype.forEach.call(document.querySelectorAll(TILES), function (a) {
+    if (a.querySelector('.ctl')) return;
+    var c = document.createElement('span'); c.className = 'ctl';
+    [['l', '←'], ['r', '→'], ['s', '★'], ['h', '✕']].forEach(function (x) { var b = document.createElement('b'); b.dataset.a = x[0]; if (x[0] === 's') b.className = 'star'; b.textContent = x[1]; c.appendChild(b); });
+    a.appendChild(c);
+  });
+}
+function snapshotOrder() { HOME.order = []; grids().forEach(function (g) { Array.prototype.forEach.call(g.children, function (k) { HOME.order.push(hrefOf(k)); }); }); }
+document.addEventListener('click', function (e) {
+  var b = e.target.closest ? e.target.closest('.ctl b') : null;
+  if (b) {
+    e.preventDefault(); e.stopPropagation();
+    var a = b.closest('.app'), g = a.parentNode, act = b.dataset.a;
+    if (act === 'l' && a.previousElementSibling) g.insertBefore(a, a.previousElementSibling);
+    else if (act === 'r' && a.nextElementSibling) g.insertBefore(a.nextElementSibling, a);
+    else if (act === 's') {
+      var hh = hrefOf(a), cl = drvList(), ix = cl.indexOf(hh);
+      if (ix >= 0) cl.splice(ix, 1); else if (cl.length < 6) cl.push(hh); else { $('editNote').textContent = 'У режимі водія найбільше шість плиток. Спершу зніми зірочку з іншої.'; }
+      HOME.drvTiles = cl; drvMark();
+    }
+    else if (act === 'h') {
+      var h = hrefOf(a), i = HOME.hidden.indexOf(h);
+      if (i >= 0) HOME.hidden.splice(i, 1); else HOME.hidden.push(h);
+      applyHidden();
+    }
+    snapshotOrder(); saveHome();
+    return;
+  }
+  if (editing && e.target.closest && e.target.closest('.app')) e.preventDefault();
+}, true);
+$('edit').onclick = function () {
+  editing = !editing;
+  document.body.classList.toggle('editing', editing);
+  if (editing) { addCtl(); drvMark(); $('q').value = ''; search(); $('quick').hidden = true; }
+  else { $('quick').hidden = false; quick(); }
+  $('edit').textContent = tr(editing ? 'Готово' : 'Змінити');
+  $('editNote').hidden = !editing;
+};
+var KW = {
+  'drive.html': 'dashboard panel speedometer speed drive instrument armaturenbrett tacho',
+  'limit.html': 'speed limit limiter overspeed tempolimit geschwindigkeit',
+  'accel.html': 'acceleration 0-100 0-60 launch timing beschleunigung',
+  'gmeter.html': 'g-meter g force gforce accelerometer cornering',
+  'guide.html': 'guide tour sights wikipedia attractions sehenswuerdigkeiten reisefuehrer',
+  'weather.html': 'weather forecast along route temperature wetter',
+  'rain.html': 'rain radar precipitation regen regenradar',
+  'chargers.html': 'chargers charging stations supercharger ev nearby ladestationen laden',
+  'chargeplan.html': 'charge planner charging stops minimum battery percent route ladeplaner ladestopps',
+  'autobahn.html': 'autobahn highway motorway exits services rest areas raststaette',
+  'stops.html': 'stops rest food toilet wc cafe restaurant shop parking wifi viewpoint where to stop pause',
+  'country.html': 'country rules border speed limits toll vignette land maut grenze',
+  'eco.html': 'eco coach efficiency consumption range energy wh/km verbrauch reichweite',
+  'zones.html': 'geofence zones alerts areas geozonen',
+  'panel.html': 'panel builder widgets custom dashboard konstruktor',
+  'ahead.html': 'ahead upcoming tunnels bridges passes border countdown voraus',
+  'around.html': 'around outside window rivers mountains forests lakes names umgebung',
+  'wind.html': 'wind headwind tailwind gust gegenwind',
+  'routes.html': 'routes compare alternatives time distance consumption route comparison routenvergleich',
+  'plan.html': 'trip plan itinerary addresses list reiseplan',
+  'marks.html': 'marks pins waypoints save point favorites markers markierungen',
+  'recent.html': 'recent places history last destinations zuletzt',
+  'walk.html': 'walk while charging nearby food toilets spazieren laden',
+  'adventure.html': 'adventure random surprise explore abenteuer zufall',
+  'map.html': 'map offline tiles karte',
+  'prefetch.html': 'prefetch download offline route cache vorladen',
+  'commute.html': 'commute daily route when to leave pendeln arbeitsweg',
+  'over.html': 'speeding violations overspeed summary ueberschreitungen',
+  'bridges.html': 'bridges tunnels counter bruecken tunnel',
+  'drivers.html': 'driver swap change shift tired break fahrerwechsel pause',
+  'sos.html': 'emergency sos accident crash police ambulance 112 insurance notfall unfall',
+  'signs.html': 'foreign signs road rules country traffic verkehrszeichen',
+  'plates.html': 'license plates number plates germany kennzeichen city',
+  'radio.html': 'radio stations music streaming',
+  'board.html': 'board sign message display text tafel anzeige',
+  'park.html': 'parking timer where parked remember parken',
+  'viz.html': 'visualizer music visualizer effects lights',
+  'arrive.html': 'arrive soon almost there eta countdown ankunft',
+  'ttt.html': 'tic tac toe noughts crosses game spiel',
+  'planes.html': 'planes aircraft flights overhead radar flugzeuge',
+  'arcade.html': 'games arcade invaders maze bomber spiele',
+  'hockey.html': 'air hockey game two players',
+  'reaction.html': 'reaction test reflex timer',
+  'booth.html': 'photo booth camera selfie photobooth fotoautomat kamera',
+  'songs.html': 'songbook songs chords lyrics transpose guitar liederbuch',
+  'link.html': 'phone link pair qr connect clipboard inbox handy verbinden',
+  'share.html': 'share location live position teilen standort',
+  'convoy.html': 'convoy group follow friends kolonne',
+  'home.html': 'going home eta message webhook telegram heimfahrt',
+  'look.html': 'appearance theme dark light night mode language units colors dim aussehen',
+  'data.html': 'data update backup restore cache wipe clear version daten',
+  'profiles.html': 'profiles drivers settings switch profile',
+  'status.html': 'status services health api check dienste',
+  '../tesla-lab.html': 'diagnostics lab test debug diagnose'
+};
+function kwOf(a) { return (KW[hrefOf(a)] || '').toLowerCase(); }
+function search() {
+  var q = $('q').value.trim().toLowerCase(), any = false;
+  var tiles = document.querySelectorAll(TILES);
+  Array.prototype.forEach.call(tiles, function (a) {
+    var hit = !q || tileName(a).toLowerCase().indexOf(q) >= 0 || hrefOf(a).toLowerCase().indexOf(q) >= 0 || kwOf(a).indexOf(q) >= 0;
+    a.style.display = hit ? '' : 'none';
+    if (hit && !a.classList.contains('hid')) any = true;
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('main > h2'), function (h) {
+    var g = h.nextElementSibling, vis = false;
+    if (g && g.classList.contains('grid')) {
+      if (g.hasAttribute('data-fixed')) vis = !q;
+      else vis = Array.prototype.some.call(g.children, function (a) { return a.style.display !== 'none' && (!a.classList.contains('hid') || editing); });
+    }
+    h.classList.toggle('section-off', !vis); if (g) g.classList.toggle('section-off', !vis);
+  });
+  $('quick').hidden = !!q || editing;
+  $('msg0').hidden = any || !q;
+  var lg = document.querySelector('.legend'); if (lg) lg.hidden = !!q;
+}
+$('q').addEventListener('input', search);
+$('q').placeholder = tr('Знайти застосунок…') + ' / Search / Suche';
+$('msg0').textContent = tr('Нічого не знайдено');
+applyOrder(); applyHidden();
+/* ---------- режим водія ---------- */
+var DRV_DEF = ['drive.html', 'limit.html', 'eco.html', 'ahead.html', 'chargers.html', 'stops.html'];
+function drvList() { var l = (HOME.drvTiles && HOME.drvTiles.length ? HOME.drvTiles : DRV_DEF).slice(0, 6); return l; }
+function drvBuild() {
+  var g = $('drvgrid'); g.innerHTML = '';
+  var by = {}; Array.prototype.forEach.call(document.querySelectorAll(TILES), function (a) { by[hrefOf(a)] = a; });
+  drvList().forEach(function (h) { var a = by[h]; if (!a) return; var c = a.cloneNode(true); var ctl = c.querySelector('.ctl'); if (ctl) ctl.remove(); c.classList.remove('hid'); c.style.display = ''; g.appendChild(c); });
+}
+function drvMark() {
+  var l = drvList();
+  Array.prototype.forEach.call(document.querySelectorAll(TILES), function (a) { var on = l.indexOf(hrefOf(a)) >= 0; a.classList.toggle('drvsel', on); var s = a.querySelector('.ctl b.star'); if (s) s.classList.toggle('on', on); });
+}
+function drvApply() { document.body.classList.toggle('driver', !!HOME.drv); $('drv').classList.toggle('on', !!HOME.drv); $('drv').textContent = tr(HOME.drv ? 'Усі застосунки' : 'Режим водія'); if (HOME.drv) drvBuild(); window.scrollTo(0, 0); }
+$('drv').onclick = function () { HOME.drv = !HOME.drv; saveHome(); drvApply(); };
+drvMark(); drvApply();
+
+setTimeout(function () { quick(); }, 0);
 function clock() {
   var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
   document.getElementById('clock').textContent = p(d.getHours()) + ':' + p(d.getMinutes());

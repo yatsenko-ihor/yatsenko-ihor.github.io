@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Дані й оновлення — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  main { padding: 14px; height: calc(100% - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  .card h2 { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 10px; }
+  .card p { margin: 0 0 10px; }
+  .col { display: flex; flex-direction: column; gap: 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .row .btn { flex: 1; min-width: 150px; }
+  label.chk { display: flex; align-items: center; gap: 10px; font-size: 15px; min-height: 40px; }
+  label.chk input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+  textarea { width: 100%; min-height: 80px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 13px; margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 5px 0; border-bottom: 1px solid var(--line); }
+  td:last-child { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+  ul.log { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+  #hold { position: relative; overflow: hidden; width: 100%; min-height: 60px; color: var(--rec); border-color: var(--rec); touch-action: none; }
+  #hold i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--rec); opacity: .3; }
+  #hold span { position: relative; }
+  .wide { grid-column: 1 / -1; }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Дані й оновлення</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">З'єднуюсь…</span></span>
+</nav>
+<main>
+  <div class="col">
+    <div class="card">
+      <h2>Резервна копія</h2>
+      <p class="note">Усе, що тулбокс зберігає в браузері авто: налаштування, геозони, мітки, поїздки. Якщо браузер скинуть, без копії все зникне.</p>
+      <label class="chk"><input type="checkbox" id="oTrips" checked> З поїздками (файл більший)</label>
+      <label class="chk"><input type="checkbox" id="oKeys"> З ключами (TURN-пароль, ідентифікатори пари)</label>
+      <div class="row">
+        <button class="btn main" id="toPhone">На телефон</button>
+        <button class="btn" id="toFile">Завантажити файл</button>
+      </div>
+      <p class="note" id="bkNote"></p>
+    </div>
+    <div class="card">
+      <h2>Відновити</h2>
+      <p class="note">Надішли файл копії з телефона (на телефоні: «Телефон» → «Резервна копія») або встав його текст сюди.</p>
+      <textarea id="paste" placeholder="Текст файлу копії"></textarea>
+      <div class="row">
+        <input type="file" id="file" accept=".json,application/json" hidden>
+        <button class="btn" id="pick">Обрати файл</button>
+        <button class="btn main" id="check">Перевірити</button>
+      </div>
+      <div id="preview"></div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="card">
+      <h2>Оновлення</h2>
+      <table id="ver"></table>
+      <p class="note" style="margin-top:10px">Якщо після оновлення сторінка поводиться по-старому, очисти кеш: тулбокс заново завантажить усі файли.</p>
+      <button class="btn main" id="upd" style="width:100%">Оновити кеш і перезавантажити</button>
+    </div>
+    <div class="card">
+      <h2>Що нового</h2>
+      <ul class="log" id="news"></ul>
+    </div>
+    <div class="card">
+      <h2>Очистити сліди</h2>
+      <p class="note">Стирає з цього браузера поїздки, геозони, мітки, місця, налаштування, ключі й пару з телефоном. Зроби це, перш ніж віддати авто комусь іншому.</p>
+      <table id="inv"></table>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="keepLook" checked> Лишити вигляд, мову й одиниці</label>
+      <button class="btn" id="hold"><i></i><span>Утримуй 3 секунди, щоб стерти</span></button>
+      <p class="note" id="wipeNote" style="margin-top:10px"></p>
+    </div>
+  </div>
+</main>
+
+<script src="trips.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var SECRET = ['tt-turn', 'tt-car-id', 'tt-share-id', 'tt-homecall'];
+var CACHE = /^(tt-guide-(store|more)|tt-usage|tt-profiles|tt-inbox)$/;
+var LOOK = ['tt-theme', 'tt-prefs'];
+var NAMES = {
+  'tt-zones': 'Геозони', 'tt-zones-state': 'Стан геозон', 'tt-zones-log': 'Журнал геозон', 'tt-arrive': 'Ціль «Скоро приїдемо»',
+  'tt-park': 'Паркування', 'tt-convoy': 'Колона', 'tt-accel': 'Заміри розгону', 'tt-eco': 'Тренер економії', 'tt-country': 'Остання країна',
+  'tt-radio-fav': 'Радіо: обране', 'tt-radio-last': 'Радіо: остання станція', 'tt-board': 'Табло', 'tt-from-car': 'Місця з авто',
+  'tt-marks': 'Мітки', 'tt-plan': 'План поїздки', 'tt-songs': 'Пісенник', 'tt-sos': 'Аварійна картка', 'tt-recent': 'Недавні місця',
+  'tt-home': 'Порядок плиток', 'tt-over': 'Перевищення', 'tt-bridges': 'Мости й тунелі', 'tt-drivers': 'Зміна водія', 'tt-panel': 'Своя панель',
+  'tt-homecall': 'Їду додому', 'tt-theme': 'Вигляд', 'tt-prefs': 'Мова й одиниці', 'tt-turn': 'Ключі TURN', 'tt-car-id': 'Пара з телефоном',
+  'tt-share-id': 'Ключ спільної локації', 'tt-share-on': 'Спільна локація', 'tt-scores': 'Рекорди ігор'
+};
+function keys() { var k = []; try { for (var i = 0; i < localStorage.length; i++) { var n = localStorage.key(i); if (/^tt-/.test(n)) k.push(n); } } catch (e) {} return k.sort(); }
+function bytes(n) { return n < 1024 ? n + ' Б' : n < 1048576 ? (n / 1024).toFixed(0) + ' КБ' : (n / 1048576).toFixed(1).replace('.', ',') + ' МБ'; }
+
+/* ---------- резервна копія ---------- */
+function build() {
+  var ls = {}, o = { keys: $('oKeys').checked };
+  keys().forEach(function (k) {
+    if (CACHE.test(k)) return;
+    if (SECRET.indexOf(k) >= 0 && !o.keys) return;
+    ls[k] = localStorage.getItem(k);
+  });
+  var p = $('oTrips').checked ? TripDB.all() : Promise.resolve([]);
+  return p.then(function (trips) {
+    return JSON.stringify({ app: 'tesla-toolbox', v: 1, ts: Date.now(), version: window.TT_VERSION || '', ls: ls, trips: trips });
+  });
+}
+function stamp() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()); }
+$('toFile').onclick = function () {
+  build().then(function (s) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([s], { type: 'application/json' })); a.download = 'tesla-toolbox-' + stamp() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    $('bkNote').textContent = 'Файл ' + bytes(s.length) + '. Якщо браузер авто не зберіг його, використай «На телефон».';
+  });
+};
+$('toPhone').onclick = function () {
+  build().then(function (s) {
+    if (!CarLink.connected()) { $('bkNote').textContent = 'Телефон не підключено. Відкрий «Телефон» і відскануй QR.'; return; }
+    var ok = CarLink.sendBig('backup', 'tesla-toolbox-' + stamp() + '.json', s);
+    $('bkNote').textContent = ok ? 'Надіслано ' + bytes(s.length) + '. На телефоні з\'явиться кнопка «Зберегти».' : 'Файл завеликий для передачі (' + bytes(s.length) + '). Вимкни «З поїздками» або завантаж файл.';
+  });
+};
+
+/* ---------- відновлення ---------- */
+var pending = null;
+function validate(text) {
+  var j;
+  try { j = JSON.parse(text); } catch (e) { throw new Error('Це не файл копії (не читається).'); }
+  if (!j || j.app !== 'tesla-toolbox' || typeof j.ls !== 'object' || j.ls === null) throw new Error('Це не файл копії тулбокса.');
+  var ls = {}, n = 0;
+  Object.keys(j.ls).forEach(function (k) {
+    if (!/^tt-[a-z0-9-]{1,40}$/.test(k) || typeof j.ls[k] !== 'string' || j.ls[k].length > 3e6) return;
+    ls[k] = j.ls[k]; n++;
+  });
+  var trips = Array.isArray(j.trips) ? j.trips.filter(function (t) { return t && typeof t.id === 'number' && Array.isArray(t.points); }) : [];
+  return { ls: ls, n: n, trips: trips, ts: j.ts, version: j.version };
+}
+function preview(text) {
+  var box = $('preview'); box.innerHTML = '';
+  try { pending = validate(text); } catch (e) { pending = null; box.innerHTML = '<p class="note" style="color:var(--rec)"></p>'; box.firstChild.textContent = e.message; return; }
+  var d = pending.ts ? new Date(pending.ts) : null;
+  var p = document.createElement('p'); p.className = 'note';
+  p.textContent = 'У копії' + (d ? ' від ' + d.toLocaleString('uk-UA') : '') + ': ' + pending.n + ' записів налаштувань і ' + pending.trips.length + ' поїздок. Поточні дані з такими ж назвами буде замінено.';
+  var b = document.createElement('button'); b.className = 'btn main'; b.style.width = '100%'; b.textContent = 'Відновити';
+  b.onclick = function () {
+    Object.keys(pending.ls).forEach(function (k) { try { localStorage.setItem(k, pending.ls[k]); } catch (e) {} });
+    var chain = Promise.resolve();
+    pending.trips.forEach(function (t) { chain = chain.then(function () { return TripDB.put(t); }); });
+    chain.then(function () { p.textContent = 'Відновлено. Перезавантажую…'; b.remove(); setTimeout(function () { location.reload(); }, 1200); });
+  };
+  box.appendChild(p); box.appendChild(b);
+}
+$('check').onclick = function () { preview($('paste').value.trim()); };
+$('pick').onclick = function () { $('file').click(); };
+$('file').onchange = function () {
+  var f = this.files && this.files[0];
+  if (!f) return;
+  var r = new FileReader(); r.onload = function () { $('paste').value = ''; preview(String(r.result)); }; r.readAsText(f);
+};
+CarLink.on('msg', function (m) { if (m.t === 'restore' && typeof m.data === 'string') { $('paste').value = ''; preview(m.data); } });
+
+/* ---------- оновлення ---------- */
+var NEWS = [
+  'Спільна оболонка: швидка панель внизу, пошук і «Найчастіші» на головній',
+  'Мова (укр., нім., англ.) і одиниці (км/милі, °C/°F) у «Вигляді»',
+  'Резервна копія, відновлення й очищення слідів на цій сторінці',
+  'Стан сервісів, профілі водіїв',
+  'Дорога: аварійна картка, чужі знаки, номери, що попереду, вітер, мости й тунелі, перевищення',
+  'Місця й маршрути: порівняння маршрутів, план поїздки, зміна водія, їду додому, маршрут наперед, карта, конструктор панелі',
+  'Пасажирам: фотобудка, пісенник, хокей, реакція, аркада; пульт і геймпад на телефоні'
+];
+NEWS.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; $('news').appendChild(li); });
+function addRow(tb, a, b) { var tr = document.createElement('tr'); var x = document.createElement('td'), y = document.createElement('td'); x.textContent = a; y.textContent = b; tr.appendChild(x); tr.appendChild(y); tb.appendChild(tr); }
+function ver() {
+  var tb = $('ver'); tb.innerHTML = '';
+  addRow(tb, 'Версія тулбокса', window.TT_VERSION || '…');
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { addRow(tb, 'Зайнято в сховищі', bytes(e.usage || 0)); });
+  if (window.caches) caches.keys().then(function (ks) { addRow(tb, 'Кеш', ks.length ? ks.join(', ') : 'порожній'); });
+  addRow(tb, 'Фоновий сервіс', 'serviceWorker' in navigator ? (navigator.serviceWorker.controller ? 'працює' : 'ще не активний') : 'немає');
+}
+$('upd').onclick = function () {
+  var b = this; b.textContent = 'Очищаю…';
+  var rs = 'serviceWorker' in navigator ? navigator.serviceWorker.getRegistrations() : Promise.resolve([]);
+  rs.then(function (list) { return Promise.all(list.map(function (r) { return r.unregister(); })); })
+    .then(function () { return window.caches ? caches.keys() : []; })
+    .then(function (ks) { return Promise.all(ks.filter(function (k) { return /^tesla-toolbox/.test(k) && !/-img-/.test(k); }).map(function (k) { return caches.delete(k); })); })
+    .then(function () { location.href = './?u=' + Date.now(); }, function () { location.reload(); });
+};
+
+/* ---------- очищення ---------- */
+function inventory() {
+  var tb = $('inv'); tb.innerHTML = '';
+  var ks = keys(), sec = ks.filter(function (k) { return SECRET.indexOf(k) >= 0; }), look = ks.filter(function (k) { return LOOK.indexOf(k) >= 0; });
+  var rest = ks.filter(function (k) { return sec.indexOf(k) < 0 && look.indexOf(k) < 0; });
+  var sz = 0; ks.forEach(function (k) { sz += (localStorage.getItem(k) || '').length; });
+  TripDB.all().then(function (t) {
+    addRow(tb, 'Поїздки', t.length + ' шт.');
+    addRow(tb, 'Налаштування й дані', rest.length + ' записів, ' + bytes(sz));
+    addRow(tb, 'Ключі й пара з телефоном', sec.length ? sec.map(function (k) { return NAMES[k] || k; }).join(', ') : 'немає');
+    addRow(tb, 'Вигляд, мова', look.length ? 'є' : 'стандартні');
+  }, function () { addRow(tb, 'Поїздки', 'не вдалося прочитати'); });
+}
+function wipe() {
+  var keep = $('keepLook').checked;
+  keys().forEach(function (k) { if (keep && LOOK.indexOf(k) >= 0) return; try { localStorage.removeItem(k); } catch (e) {} });
+  try { sessionStorage.clear(); } catch (e) {}
+  var jobs = [TripDB.clear().catch(function () {})];
+  if (window.indexedDB && indexedDB.databases) jobs.push(indexedDB.databases().then(function (l) {
+    return Promise.all(l.filter(function (d) { return d.name && d.name !== 'tesla-toolbox'; }).map(function (d) {
+      return new Promise(function (r) { var q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = function () { r(); }; });
+    }));
+  }).catch(function () {}));
+  if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return /-img-|-tiles/.test(k); }).map(function (k) { return caches.delete(k); })); }).catch(function () {}));
+  Promise.all(jobs).then(function () {
+    $('wipeNote').textContent = 'Готово. Поїздки, місця, мітки, ключі й пару з телефоном стерто. Телефон треба буде спарувати знову, ідентифікатор авто стане новим.';
+    inventory(); setTimeout(function () { location.href = './'; }, 3500);
+  });
+}
+(function () {
+  var b = $('hold'), bar = b.firstChild, t0 = 0, raf = 0, done = false;
+  function step() {
+    var p = Math.min(1, (Date.now() - t0) / 3000);
+    bar.style.width = (p * 100) + '%';
+    if (p >= 1) { done = true; cancel(); wipe(); return; }
+    raf = requestAnimationFrame(step);
+  }
+  function cancel() { cancelAnimationFrame(raf); if (!done) bar.style.width = '0'; }
+  b.addEventListener('pointerdown', function (e) { e.preventDefault(); if (done) return; t0 = Date.now(); raf = requestAnimationFrame(step); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { b.addEventListener(n, cancel); });
+  b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+})();
+
+CarLink.on('status', function (s) { $('st').className = 'stat ' + s; $('stTxt').textContent = CarLink.label(s); });
+CarLink.start('data');
+ver(); inventory();
+</script>
+</body>
+</html>

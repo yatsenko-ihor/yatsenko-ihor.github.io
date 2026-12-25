@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тренер економії — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: grid; grid-template-columns: 250px 1fr; gap: 14px; padding: 14px; height: calc(100% - 60px); }
+  .set { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; -webkit-overflow-scrolling: touch; }
+  .set label { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; margin: 2px 2px -4px; }
+  .seg .btn { min-height: 44px; font-size: 14px; padding: 0 4px; }
+  .step { display: flex; gap: 8px; align-items: center; }
+  .step .btn { width: 52px; min-height: 48px; padding: 0; font-size: 22px; flex: none; }
+  .step b { flex: 1; text-align: center; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .step b small { font-size: 13px; color: var(--dim); font-weight: 500; margin-left: 3px; }
+  .out { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  #verdict { font-size: 19px; font-weight: 700; line-height: 1.3; min-height: 50px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; text-align: right; padding: 0 8px 6px; }
+  th:first-child, td:first-child { text-align: left; }
+  td { text-align: right; padding: 7px 8px; font-size: 17px; border-top: 1px solid var(--line); }
+  td:first-child { font-weight: 700; font-size: 19px; }
+  td small { color: var(--dim); font-size: 12px; margin-left: 2px; }
+  tr.best td { background: var(--btn); }
+  tr.best td:first-child { color: var(--accent); }
+  tr.no td { color: var(--dim); }
+  .tbl { overflow-y: auto; min-height: 0; flex: 1; padding: 12px 8px; }
+  #foot { color: var(--dim); font-size: 12px; line-height: 1.4; }
+  @media (max-width: 620px) { body { overflow: auto; } main { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Тренер економії</h1>
+</nav>
+<main>
+  <div class="set">
+    <label>Авто</label>
+    <div class="seg" id="car"></div>
+    <label>Батарея, корисна ємність</label>
+    <div class="step"><button class="btn" data-k="bat" data-d="-5">−</button><b id="bat"></b><button class="btn" data-k="bat" data-d="5">+</button></div>
+    <label>Відстань</label>
+    <div class="step"><button class="btn" data-k="dist" data-d="-25">−</button><b id="dist"></b><button class="btn" data-k="dist" data-d="25">+</button></div>
+    <label>Заряд на старті</label>
+    <div class="step"><button class="btn" data-k="soc" data-d="-5">−</button><b id="soc"></b><button class="btn" data-k="soc" data-d="5">+</button></div>
+    <label>Обігрів або кондиціонер</label>
+    <div class="seg" id="aux"></div>
+    <label>Вітер: + зустрічний, − попутний</label>
+    <div class="step"><button class="btn" data-k="wind" data-d="-5">−</button><b id="wind"></b><button class="btn" data-k="wind" data-d="5">+</button></div>
+    <label>Середня потужність зарядки</label>
+    <div class="seg" id="chg"></div>
+  </div>
+  <div class="out">
+    <div class="card"><div id="verdict"></div></div>
+    <div class="card tbl">
+      <table>
+        <thead><tr><th>км/год</th><th>Їзда</th><th>Витрата</th><th>Батарея</th><th>Зарядка</th><th>Разом</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div id="foot">Розрахунок за фізичною моделлю (опір кочення, повітря, обігрів) для рівної дороги й сталої швидкості. Це оцінка, а не вимір твого авто: реальна витрата залежить від вітру, шин, рельєфу й температури. «Зарядка» показує час у дорозі, щоб приїхати з 10%: дозарядка того, чого бракує, плюс 6 хвилин на кожну зупинку. Тьмяні рядки означають, що без зупинки не доїхати.</div>
+  </div>
+</main>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+// маса з водієм (кг), площа опору CdA (м²), типова корисна батарея (кВт·год)
+var CARS = { m3: { n: 'Model 3', m: 1900, cda: 0.51, bat: 75 }, my: { n: 'Model Y', m: 2050, cda: 0.59, bat: 75 }, ms: { n: 'Model S', m: 2200, cda: 0.56, bat: 95 }, mx: { n: 'Model X', m: 2500, cda: 0.67, bat: 95 } };
+var AUX = [['Вимк.', 0.4], ['Помірно', 1.5], ['Зима', 3.5]];          // кВт на клімат і бортову мережу
+var CHG = [50, 100, 150];
+var SPEEDS = [90, 100, 110, 120, 130, 140, 150, 160];
+var STOP = 6;                       // хвилин накладних на одну зарядну зупинку
+var s = { car: 'my', bat: 75, dist: 300, soc: 80, aux: 1, chg: 1, wind: 0 };
+try { var o = JSON.parse(localStorage.getItem('tt-eco')); if (o && CARS[o.car]) s = o; } catch (e) {}
+if (typeof s.wind !== 'number') s.wind = 0;
+// свіжий вітер зі сторінки «Вітер» (не старіший за 45 хвилин) підставляється сам
+try { var w0 = JSON.parse(localStorage.getItem('tt-wind')); if (w0 && Date.now() - w0.ts < 45 * 60000) s.wind = Math.max(-40, Math.min(40, Math.round(w0.head / 5) * 5)); } catch (e) {}
+// якщо в «Скоро приїдемо» є активний маршрут, беремо його довжину
+try { var g = JSON.parse(localStorage.getItem('tt-arrive')); if (g && g.d0r > 20000) s.dist = Math.round(g.d0r / 5000) * 5; } catch (e) {}
+
+// Вт·год на кілометр при сталій швидкості v (км/год)
+function whkm(v) {
+  var c = CARS[s.car], ms = v / 3.6, crr = 0.010, rho = 1.2, eta = 0.88, rel = ms + (s.wind || 0) / 3.6;
+  var force = crr * c.m * 9.81 + 0.5 * rho * c.cda * rel * Math.abs(rel);      // Н
+  return force / eta / 3.6 + AUX[s.aux][1] * 1000 / v;
+}
+function hm(min) { var h = Math.floor(min / 60), m = Math.round(min % 60); if (m === 60) { h++; m = 0; } return h ? h + ':' + (m < 10 ? '0' : '') + m : m + ' хв'; }
+function calc() {
+  return SPEEDS.map(function (v) {
+    var w = whkm(v), kwh = w * s.dist / 1000, drive = s.dist / v * 60, pct = kwh / s.bat * 100;
+    // у дорозі дозаряджаємо лише те, чого бракує, щоб приїхати з 10%; кожна зупинка коштує ще STOP хвилин (з'їзд, підключення)
+    var need = Math.max(0, kwh - (s.soc - 10) / 100 * s.bat), stops = need > 0 ? Math.ceil(need / (0.65 * s.bat)) : 0;
+    var charge = need / CHG[s.chg] * 60 + stops * STOP;
+    return { v: v, w: w, kwh: kwh, pct: pct, drive: drive, charge: charge, stops: stops, total: drive + charge, reach: stops === 0 };
+  });
+}
+function paint() {
+  $('bat').innerHTML = s.bat + '<small>кВт·год</small>';
+  $('dist').innerHTML = s.dist + '<small>км</small>';
+  $('soc').innerHTML = s.soc + '<small>%</small>';
+  $('wind').innerHTML = (s.wind > 0 ? '+' : '') + s.wind + '<small>км/год</small>';
+  var rows = calc(), best = rows.reduce(function (a, b) { return b.total < a.total ? b : a; }), body = $('rows');
+  body.innerHTML = '';
+  rows.forEach(function (r) {
+    var tr = document.createElement('tr');
+    tr.className = (r === best ? 'best' : '') + (r.reach ? '' : ' no');
+    tr.innerHTML = '<td>' + r.v + '</td><td>' + hm(r.drive) + '</td><td>' + Math.round(r.w) + '<small>Вт·год/км</small></td><td>' +
+      Math.round(r.pct) + '<small>%</small></td><td>' + (r.stops ? hm(r.charge) + '<small>×' + r.stops + '</small>' : '—') + '</td><td>' + hm(r.total) + '</td>';
+    body.appendChild(tr);
+  });
+  var ref = rows.filter(function (r) { return r.v === 130; })[0], fast = rows.filter(function (r) { return r.v === 150; })[0];
+  var direct = rows.filter(function (r) { return r.reach; }), top = direct.length ? direct[direct.length - 1] : null;
+  var net = Math.round(ref.total - fast.total);
+  var v = 'Найшвидше разом із зарядкою: ' + best.v + ' км/год, ' + hm(best.total) + '. ';
+  v += '150 замість 130 дає ' + Math.round(ref.drive - fast.drive) + ' хв на їзді й забирає ' + Math.round(fast.pct - ref.pct) + '% батареї; з урахуванням зарядки ' +
+    (net > 0 ? 'виграш ' + net + ' хв. ' : net < 0 ? 'це програш ' + (-net) + ' хв. ' : 'виграшу немає. ');
+  v += top ? 'Без зупинки з запасом 10% доїдеш на швидкості до ' + top.v + ' км/год.' : 'Без зарядки на цих швидкостях не доїхати.';
+  $('verdict').textContent = v;
+  try { localStorage.setItem('tt-eco', JSON.stringify(s)); } catch (e) {}
+}
+function seg(id, items, key, onpick) {
+  items.forEach(function (it, i) {
+    var b = document.createElement('button'); b.className = 'btn'; b.textContent = it.label;
+    b.onclick = function () { s[key] = it.val; if (onpick) onpick(it.val); marks(); paint(); };
+    b.dataset.val = it.val; $(id).appendChild(b);
+  });
+}
+function marks() {
+  [['car', 'car'], ['aux', 'aux'], ['chg', 'chg']].forEach(function (p) {
+    Array.prototype.forEach.call($(p[0]).children, function (b) { b.classList.toggle('sel', String(s[p[1]]) === b.dataset.val); });
+  });
+}
+seg('car', Object.keys(CARS).map(function (k) { return { label: CARS[k].n.replace('Model ', ''), val: k }; }), 'car', function (k) { s.bat = CARS[k].bat; });
+seg('aux', AUX.map(function (a, i) { return { label: a[0], val: i }; }), 'aux');
+seg('chg', CHG.map(function (c, i) { return { label: c + ' кВт', val: i }; }), 'chg');
+var LIM = { bat: [40, 110], dist: [25, 1500], soc: [15, 100], wind: [-40, 40] };
+Array.prototype.forEach.call(document.querySelectorAll('[data-k]'), function (b) {
+  b.onclick = function () { var k = b.dataset.k; s[k] = Math.max(LIM[k][0], Math.min(LIM[k][1], s[k] + (+b.dataset.d))); paint(); };
+});
+marks(); paint();
+</script>
+</body>
+</html>

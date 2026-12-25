@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Де зупинитись — Tesla Toolbox</title>
+<meta name="theme-color" content="#0f1115">
+<script src="theme.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="common.css">
+<style>
+  body { overflow: hidden; -webkit-user-select: none; user-select: none; }
+  main { display: flex; flex-direction: column; padding: 14px; gap: 10px; height: calc(100% - 60px); }
+  .cats { display: flex; gap: 8px; }
+  .cats .btn { flex: 1; min-height: 48px; padding: 0 6px; font-size: 14px; }
+  .bar { display: flex; gap: 10px; align-items: center; }
+  .bar .btn { min-height: 44px; }
+  #src { color: var(--dim); font-size: 12px; margin-left: auto; text-align: right; }
+  #list { overflow-y: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+  .row { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; min-height: 62px; }
+  .row .arrow { width: 32px; flex: none; text-align: center; font-size: 24px; color: var(--accent); display: inline-block; }
+  .row .txt { flex: 1; min-width: 0; }
+  .row b { display: block; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row small { color: var(--dim); font-size: 13px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .d { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; flex: none; width: 76px; text-align: right; }
+  .row .btn { min-height: 44px; padding: 0 12px; font-size: 14px; flex: none; }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a class="home" href="./">← Тулбокс</a>
+  <h1>Де зупинитись</h1>
+  <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
+</nav>
+<main>
+  <div class="cats" id="cats"></div>
+  <div class="bar">
+    <button class="btn sel" id="ahead">Лише попереду</button>
+    <button class="btn" id="opn">Відкрито зараз</button>
+    <div id="src">Дані © учасники OpenStreetMap. Години роботи можуть бути неточними.</div>
+  </div>
+  <div id="list"><div class="msg">Чекаю на GPS…</div></div>
+</main>
+
+<script src="trips.js"></script>
+<script src="openhours.js"></script>
+<script src="prestore.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="ice.js"></script>
+<script src="car-link.js"></script>
+<script src="nav.js"></script>
+<script src="zones.js"></script>
+<script src="share.js"></script>
+<script src="geo.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+var CATS = [
+  { id: 'rest', label: 'Стоянки відпочинку', q: '[highway~"^(rest_area|services)$"]', r: 40000, name: 'Стоянка відпочинку' },
+  { id: 'wc', label: 'Туалети', q: '[amenity=toilets]', r: 8000, name: 'Туалет' },
+  { id: 'play', label: 'Майданчики', q: '[leisure=playground]', r: 6000, name: 'Дитячий майданчик' },
+  { id: 'food', label: 'Поїсти', q: '[amenity~"^(cafe|restaurant|fast_food)$"]', r: 5000, name: 'Заклад' },
+  { id: 'shop', label: 'Магазини', q: '[shop~"^(supermarket|convenience|bakery)$"]', r: 6000, name: 'Магазин' },
+  { id: 'view', label: 'Краєвиди', q: '[tourism=viewpoint]', r: 15000, name: 'Краєвид' },
+  { id: 'park', label: 'Паркінги', q: '[amenity=parking][access!=private][access!=customers]', r: 3000, name: 'Паркінг' },
+  { id: 'wifi', label: 'Вільний Wi-Fi', q: '[internet_access=wlan]["internet_access:fee"!="yes"]', r: 4000, name: 'Wi-Fi' }
+];
+var KIND = { cafe: 'кафе', restaurant: 'ресторан', fast_food: 'фастфуд', supermarket: 'супермаркет', convenience: 'магазин біля дому', bakery: 'пекарня', services: 'з сервісом', rest_area: 'без сервісу' };
+var cat = CATS[0], ahead = true, onlyOpen = false, store = {}, loading = false, failAt = 0, ep = 0;
+try { var saved = localStorage.getItem('tt-stops-cat'); CATS.forEach(function (c) { if (c.id === saved) cat = c; }); } catch (e) {}
+
+function parse(el) {
+  var t = el.tags || {}, lat = el.lat != null ? el.lat : el.center && el.center.lat, lon = el.lon != null ? el.lon : el.center && el.center.lon;
+  if (lat == null) return null;
+  var sub = [], kind = KIND[t.amenity] || KIND[t.shop] || KIND[t.highway];
+  if (kind) sub.push(kind);
+  if (t.cuisine) sub.push(String(t.cuisine).split(';').slice(0, 2).join(', ').replace(/_/g, ' '));
+  if (t.fee === 'no') sub.push('безкоштовно'); else if (t.fee === 'yes') sub.push('платно');
+  if (t.changing_table === 'yes') sub.push('пеленальний столик');
+  if (t.wheelchair === 'yes') sub.push('доступно на візку');
+  if (t.toilets === 'yes') sub.push('є туалет');
+  if (t.capacity && t.amenity === 'parking') sub.push('місць: ' + t.capacity);
+  if (t['capacity:charging']) sub.push('зарядок: ' + t['capacity:charging']);
+  if (t.internet_access === 'wlan') sub.push('Wi-Fi' + (t['internet_access:fee'] === 'no' ? ' безкоштовно' : ''));
+  if (t.opening_hours) sub.push(t.opening_hours === '24/7' ? 'цілодобово' : String(t.opening_hours).slice(0, 40));
+  return { title: t.name || t.brand || t.operator || cat.name, lat: lat, lon: lon, sub: sub.join(' · '), oh: t.opening_hours || null };
+}
+function load(f) {
+  loading = true;
+  var c = cat, at = { lat: f.lat, lon: f.lon };
+  var q = '[out:json][timeout:20];nwr(around:' + c.r + ',' + f.lat.toFixed(5) + ',' + f.lon.toFixed(5) + ')' + c.q + ';out center tags 150;';
+  fetch(ENDPOINTS[ep], { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (j) { var keep = cat; cat = c; var items = (j.elements || []).map(parse).filter(Boolean); cat = keep; store[c.id] = { items: items, at: at }; loading = false; failAt = 0; render(); })
+    .catch(function () {
+      loading = false; failAt = Date.now(); ep = (ep + 1) % ENDPOINTS.length;
+      var raw = window.PreStore ? PreStore.near(c.id === 'view' || c.id === 'park' || c.id === 'wifi' ? '-' : c.id, at.lat, at.lon, c.r) : [];
+      if (raw.length) { var keep = cat; cat = c; var items = raw.map(function (e) { return parse(e); }).filter(Boolean); cat = keep; store[c.id] = { items: items, at: at, offline: true }; }
+      render();
+    });
+}
+function note(text) { var m = document.createElement('div'); m.className = 'msg'; m.textContent = text; $('list').innerHTML = ''; $('list').appendChild(m); }
+function render() {
+  var f = Geo.last();
+  if (!f) return;
+  var s = store[cat.id];
+  if (!s) { note(failAt ? 'Не вдалося отримати дані карти. Пробую ще раз…' : 'Шукаю поруч…'); return; }
+  var moving = f.hdg != null && f.spd > 1.5, list = s.items.slice();
+  list.forEach(function (i) { i.d = Geo.hav(f.lat, f.lon, i.lat, i.lon); i.b = Geo.bearing(f.lat, f.lon, i.lat, i.lon); });
+  if (onlyOpen) list = list.filter(function (i) { return OpenNow.check(i.oh) === true; });
+  if (ahead && moving) list = list.filter(function (i) { return Math.abs(((i.b - f.hdg) % 360 + 540) % 360 - 180) <= 70; });
+  list.sort(function (a, b) { return a.d - b.d; });
+  if (!list.length) { note('У радіусі ' + Geo.fmtDist(cat.r) + (ahead && moving ? ' попереду' : '') + (onlyOpen ? ' з відомим «відкрито зараз»' : '') + ' на карті нічого немає.'); return; }
+  var box = $('list'), label = NavSend.label();
+  box.innerHTML = '';
+  list.slice(0, 30).forEach(function (i) {
+    var r = document.createElement('div'); r.className = 'row';
+    var a = document.createElement('span'); a.className = 'arrow'; a.textContent = '↑'; a.style.transform = 'rotate(' + Math.round(moving ? i.b - f.hdg : i.b) + 'deg)';
+    var t = document.createElement('div'); t.className = 'txt';
+    var n = document.createElement('b'); n.textContent = i.title;
+    var sm = document.createElement('small'); sm.textContent = i.sub || 'подробиць на карті немає';
+    t.appendChild(n); t.appendChild(sm);
+    var d = document.createElement('span'); d.className = 'd'; d.textContent = Geo.fmtDist(i.d);
+    var b = document.createElement('button'); b.className = 'btn'; b.textContent = label;
+    b.onclick = function () { NavSend.go({ title: i.title, lat: i.lat, lon: i.lon }); };
+    r.appendChild(a); r.appendChild(t); r.appendChild(d); r.appendChild(b);
+    box.appendChild(r);
+  });
+}
+function tick() {
+  var f = Geo.last();
+  if (!f) return;
+  var s = store[cat.id];
+  $('st').className = 'stat ' + (s ? 'on' : (failAt ? 'err' : 'connecting'));
+  $('stTxt').textContent = s ? (s.offline ? 'З пам\'яті: ' : 'Знайдено: ') + s.items.length : (failAt ? 'Немає даних карти' : 'Завантажую…');
+  // новий запит, коли проїхали третину радіуса категорії
+  if (!loading && Date.now() - failAt > 15000 && (!s || Geo.hav(s.at.lat, s.at.lon, f.lat, f.lon) > cat.r / 3)) load(f);
+  if (!document.getElementById('navPop')) render();
+}
+CATS.forEach(function (c) {
+  var b = document.createElement('button'); b.className = 'btn' + (c === cat ? ' sel' : ''); b.textContent = c.label;
+  b.onclick = function () {
+    cat = c; failAt = 0;
+    try { localStorage.setItem('tt-stops-cat', c.id); } catch (e) {}
+    Array.prototype.forEach.call($('cats').children, function (x) { x.classList.toggle('sel', x === b); });
+    tick();
+  };
+  $('cats').appendChild(b);
+});
+$('ahead').onclick = function () { ahead = !ahead; this.classList.toggle('sel', ahead); render(); };
+$('opn').onclick = function () { onlyOpen = !onlyOpen; this.classList.toggle('sel', onlyOpen); render(); };
+Geo.onError(function (msg) { if (!Geo.last()) note(msg); });
+var first = true; Geo.on(function () { if (first) { first = false; tick(); } });
+Geo.start();
+CarLink.start('stops');
+setInterval(tick, 3000);
+</script>
+</body>
+</html>

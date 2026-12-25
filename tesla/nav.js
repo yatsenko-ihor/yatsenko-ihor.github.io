@@ -47,6 +47,12 @@ var NavSend = (function () {
     toast: toast,
     label: function () { return (window.CarLink && CarLink.connected()) ? 'На телефон' : 'Координати'; },
     go: function (p) {
+      try {
+        var rl = JSON.parse(localStorage.getItem('tt-recent')) || [];
+        rl = rl.filter(function (x) { return !(Math.abs(x.lat - p.lat) < 1e-4 && Math.abs(x.lon - p.lon) < 1e-4); });
+        rl.unshift({ title: String(p.title || '').slice(0, 120), lat: p.lat, lon: p.lon, ts: Date.now(), src: location.pathname.split('/').pop() });
+        localStorage.setItem('tt-recent', JSON.stringify(rl.slice(0, 60)));
+      } catch (e) {}
       if (window.CarLink && CarLink.send({ t: 'place', title: p.title, lat: p.lat, lon: p.lon })) { toast('Надсилаю на телефон…'); return true; }
       show(p); return false;
     }
