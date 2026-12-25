@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Планувальник поїздки — Tesla Toolbox</title>
+<title>Планувальник зарядок — Tesla Toolbox</title>
 <meta name="theme-color" content="#0f1115">
 <script src="theme.js"></script>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -68,7 +68,7 @@
 <body>
 <nav class="top">
   <a class="home" href="./">← Тулбокс</a>
-  <h1>Планувальник</h1>
+  <h1>Планувальник зарядок</h1>
   <span id="st" class="stat connecting"><i></i><span id="stTxt">Чекаю на GPS…</span></span>
 </nav>
 <main>
@@ -84,12 +84,12 @@
 <script src="zones.js"></script>
 <script src="share.js"></script>
 <script src="geo.js"></script>
-<script src="plan-core.js"></script>
-<script src="plan-data.js"></script>
+<script src="chargeplan-core.js"></script>
+<script src="chargeplan-data.js"></script>
 <script>
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
-var KEY = 'tt-plan', TRIPKEY = 'tt-plan-trip', SVGNS = 'http://www.w3.org/2000/svg';
+var KEY = 'tt-chargeplan', TRIPKEY = 'tt-chargeplan-trip', SVGNS = 'http://www.w3.org/2000/svg';
 var D = Plan.DEFAULTS;
 var STEPS = [
   { k: 'startSoc', label: 'Заряд зараз', min: 10, max: 100 },
@@ -531,7 +531,7 @@ Geo.on(function (f) {
 });
 Geo.onError(function (msg) { if (!DEMO) { $('st').className = 'stat err'; $('stTxt').textContent = msg; } });
 Geo.start();
-CarLink.start('plan');
+CarLink.start('chargeplan');
 </script>
 </body>
 </html>
