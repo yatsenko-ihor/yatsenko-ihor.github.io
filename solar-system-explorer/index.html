@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сонячна система</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='9' fill='%23ffb347'/></svg>">
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D"></canvas>
+<div id="labels"></div>
+
+<div id="loader">
+  <div class="orb"></div>
+  <p data-t="loading">Завантаження космосу…</p>
+  <div class="track"><div id="progress"></div></div>
+</div>
+
+<header class="glass" id="top">
+  <h1 data-t="title">Сонячна система</h1>
+  <div class="lang" role="group" aria-label="Мова / Language">
+    <button data-lang="uk">UA</button>
+    <button data-lang="en">EN</button>
+  </div>
+</header>
+
+<aside class="glass" id="panel">
+  <button id="panel-toggle" aria-expanded="true">
+    <span data-t="objects">Обʼєкти</span><b aria-hidden="true">‹</b>
+  </button>
+  <div id="tools">
+    <input id="search" type="search" autocomplete="off" spellcheck="false">
+    <div id="fold">
+      <button id="expand-all" data-t="expandAll">Розгорнути все</button>
+      <button id="collapse-all" data-t="collapseAll">Згорнути все</button>
+    </div>
+  </div>
+  <div id="list"></div>
+  <p id="empty" data-t="empty" hidden>Нічого не знайдено</p>
+</aside>
+
+<article class="glass" id="card" aria-live="polite">
+  <button id="card-close" aria-label="×">×</button>
+  <p id="card-type"></p>
+  <h2 id="card-name"></h2>
+  <p id="card-desc"></p>
+  <dl id="card-facts"></dl>
+  <div class="actions">
+    <button id="card-fly" data-t="flyTo">Підлетіти</button>
+    <a id="card-wiki" target="_blank" rel="noopener noreferrer"><span data-t="wiki">Читати у Вікіпедії</span> ↗</a>
+  </div>
+  <p class="note" data-t="scale"></p>
+</article>
+
+<footer class="glass" id="bottom">
+  <button id="home" data-t="home">Огляд системи</button>
+  <div class="time">
+    <button id="pause">❚❚</button>
+    <label><span data-t="speed">Швидкість часу</span>
+      <input id="speed" type="range" min="0" max="100" value="50">
+    </label>
+    <output id="speed-value">×1.0</output>
+  </div>
+  <label class="check"><input id="orbits" type="checkbox" checked><span data-t="orbits">Орбіти</span></label>
+  <label class="check"><input id="labels-toggle" type="checkbox" checked><span data-t="labels">Назви</span></label>
+  <label class="check"><input id="quality" type="checkbox" checked><span data-t="quality">Висока якість</span></label>
+  <button id="free" data-t="free">Очистити памʼять</button>
+</footer>
+<p id="help" data-t="help"></p>
+<div id="toast" class="glass" role="status"></div>
+
+<script type="module" src="src/main.js"></script>
+<script>
+  // Підказка, якщо сторінку відкрили файлом або WebGL недоступний.
+  if (location.protocol === 'file:') {
+    document.querySelector('#loader p').textContent = 'Запусти start.command або: python3 serve.py';
+  }
+  addEventListener('error', (e) => {
+    if (e.message) document.querySelector('#loader p').textContent = 'Помилка / Error: ' + e.message;
+  });
+</script>
+</body>
+</html>
